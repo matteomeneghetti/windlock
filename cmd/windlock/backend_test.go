@@ -371,3 +371,43 @@ func TestDoctorExitCode(t *testing.T) {
 		t.Fatalf("extra argument: exit %d", code)
 	}
 }
+
+func TestHostDebugUsesEngineHostAddress(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX sh fake debug server")
+	}
+	hostFlashProject(t)
+	// Replace the fake engine with one named podman so Podman host routing is exercised.
+	dir := filepath.Dir(os.Getenv(container.EngineEnv))
+	argsFile := filepath.Join(dir, "podman-args")
+	podman := filepath.Join(dir, "podman")
+	engineScript := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"" + argsFile + "\"\nexit 0\n"
+	if err := os.WriteFile(podman, []byte(engineScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(container.EngineEnv, podman)
+
+	// Fake west debugserver prints the OpenOCD readiness marker and stays alive until stopped.
+	syncVenv = func(_, _, venv string, _ []string, _ io.Writer) error {
+		west := filepath.Join(venv, "bin", "west")
+		if err := os.MkdirAll(filepath.Dir(west), 0o755); err != nil {
+			return err
+		}
+		script := "#!/bin/sh\necho 'Listening on port 3333 for gdb connections'\nsleep 30\n"
+		return os.WriteFile(west, []byte(script), 0o755)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"debug", "--no-build"}, nil, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d stderr %q", code, stderr.String())
+	}
+	args := engineArgs(t, argsFile)
+	joined := strings.Join(args, " ")
+	wantAddr, wantHostNet := container.HostAddress(container.Engine{Path: podman, Podman: true}, runtime.GOOS)
+	if !strings.Contains(joined, "--remote "+wantAddr+":3333") {
+		t.Fatalf("engine args %q lack --remote %s:3333", joined, wantAddr)
+	}
+	if hasNet := strings.Contains(joined, "--network=host"); hasNet != wantHostNet {
+		t.Fatalf("engine args %q hostNetwork=%v, want %v", joined, hasNet, wantHostNet)
+	}
+}

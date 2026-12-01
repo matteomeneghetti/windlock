@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/matteomeneghetti/windlock/host"
+	"github.com/matteomeneghetti/windlock/internal/rootlock"
 	"github.com/matteomeneghetti/windlock/lockfile"
 	"github.com/matteomeneghetti/windlock/tools"
 )
@@ -87,10 +88,25 @@ func InstallBoardToolchain(appDir, targetName string, log io.Writer) error {
 		return err
 	}
 	h := hostEnv{root: root, triple: triple, hostBin: hostBin, log: log}
-	if _, sdkDir := h.sdkDirs(entry.SDK); len(missingToolchains(sdkDir, needed)) == 0 && SDKInstalled(sdkDir, entry.SDK) {
+	return ensureBoardSDK(h, ws, entry.SDK, needed)
+}
+
+// ensureBoardSDK installs any missing toolchains for sdk, taking the root lock
+// only when something is missing so parallel builds do not contend once installed.
+func ensureBoardSDK(h hostEnv, ws, sdk string, needed []string) error {
+	if _, sdkDir := h.sdkDirs(sdk); len(missingToolchains(sdkDir, needed)) == 0 && SDKInstalled(sdkDir, sdk) {
 		return nil
 	}
-	return installSDK(h, newWorkspace(ws), entry.SDK, needed)
+	l, err := rootlock.Acquire(h.root, h.log)
+	if err != nil {
+		return err
+	}
+	defer l.Release()
+	// Another run may have installed the toolchain while we waited for the lock.
+	if _, sdkDir := h.sdkDirs(sdk); len(missingToolchains(sdkDir, needed)) == 0 && SDKInstalled(sdkDir, sdk) {
+		return nil
+	}
+	return installSDK(h, newWorkspace(ws), sdk, needed)
 }
 
 // parseAddRevision accepts any git revision. A tag such as v4.4.1 is stored

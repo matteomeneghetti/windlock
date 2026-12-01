@@ -213,6 +213,26 @@ type Spec struct {
 	// ProjectEntries is how many entries the host sees in Project; the
 	// container checks it sees them too.
 	ProjectEntries int
+	// HostNetwork runs the container with --network=host so a Linux container
+	// can reach a loopback-only service on the host (such as a debug server).
+	HostNetwork bool
+}
+
+// HostAddress returns the host address a container uses to reach a service
+// listening on the host's loopback (such as a debug server), and whether the
+// container needs --network=host to reach it. On Linux, containers share the
+// host kernel, so --network=host reaches loopback-only servers (OpenOCD,
+// J-Link, pyOCD) without exposing them on the bridge. On macOS and Windows,
+// the engine's VM proxies host.containers.internal (Podman) or
+// host.docker.internal (Docker, Colima, OrbStack, nerdctl) to host loopback.
+func HostAddress(e Engine, goos string) (addr string, hostNetwork bool) {
+	if goos == "linux" {
+		return "127.0.0.1", true
+	}
+	if e.Podman {
+		return "host.containers.internal", false
+	}
+	return "host.docker.internal", false
 }
 
 // Argv is the engine's command line for s, without the engine itself.
@@ -224,6 +244,9 @@ func (s Spec) Argv() []string {
 	args := []string{"run", "--rm", "-i"}
 	if s.TTY {
 		args = append(args, "-t")
+	}
+	if s.HostNetwork {
+		args = append(args, "--network=host")
 	}
 	if s.Engine.Podman {
 		args = append(args, "--userns=keep-id")

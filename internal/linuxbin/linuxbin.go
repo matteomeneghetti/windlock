@@ -10,7 +10,7 @@ import (
 )
 
 // ErrMissing means this build carries no Linux windlock for the container.
-var ErrMissing = errors.New("this windlock was built without the Linux windlock the container runs; build it with scripts/build.sh")
+var ErrMissing = errors.New("this windlock was built without the Linux windlock the container runs; build it with make (or scripts/build.sh)")
 
 // Path returns a Linux windlock for the host's CPU: this executable on
 // Linux, else the embedded one, written once under dir by content hash.

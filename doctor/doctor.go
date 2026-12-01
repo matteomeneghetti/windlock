@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -207,9 +208,10 @@ func install(cfg Config, engine container.Engine, running bool, triple, volume s
 	if err != nil {
 		return append(results, Result{Fail, "install", err.Error(), "run windlock init"})
 	}
-	sdk := filepath.Join(container.RootPath, "sdk", entry.SDK, triple, "zephyr-sdk-"+entry.SDK)
-	script := fmt.Sprintf(`test -d '%s/zephyr' && echo workspace; test -d '%s' && echo sdk; echo entries $(ls -A %s | wc -l)`,
-		workspace, sdk, container.ProjectMount)
+	workspace = filepath.ToSlash(workspace)
+	sdk := path.Join(container.RootPath, "sdk", entry.SDK, triple, "zephyr-sdk-"+entry.SDK)
+	script := fmt.Sprintf(`test -d %s && echo workspace; test -d %s && echo sdk; echo entries $(ls -A %s | wc -l)`,
+		shellQuote(path.Join(workspace, "zephyr")), shellQuote(sdk), shellQuote(container.ProjectMount))
 	out, err := container.Inspect(engine, lock.Container.Image, "linux/"+cfg.GOARCH, volume, cfg.Project, script)
 	if err != nil {
 		return append(results, Result{Skip, "install", err.Error(), ""})
@@ -288,4 +290,8 @@ func vendorTool(cfg Config, conf lockfile.Config) Result {
 func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

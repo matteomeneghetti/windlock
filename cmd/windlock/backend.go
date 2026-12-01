@@ -25,10 +25,16 @@ var routed = map[string]bool{
 	"init": true, "sync": true, "build": true, "west": true, "shell": true, "target": true, "zephyr": true,
 }
 
+// routes reports whether a command runs in the container: the routed ones,
+// and dev clangd, which needs the toolchain the compile commands name.
+func routes(name string, args []string) bool {
+	return routed[name] || (name == "dev" && len(args) > 0 && args[0] == "clangd")
+}
+
 // dispatch runs a command: in the container when it builds, unless this
 // process already is the container's windlock.
 func dispatch(name string, cmd func([]string, streams) error, args []string, s streams) error {
-	if !routed[name] || container.Inside() {
+	if !routes(name, args) || container.Inside() {
 		return cmd(args, s)
 	}
 	// The command checks its own arguments, then stops before doing anything.
@@ -48,7 +54,7 @@ func dispatch(name string, cmd func([]string, streams) error, args []string, s s
 		}
 		return runHostWest(wd, args, s)
 	}
-	return runInContainer(wd, append([]string{name}, args...), mutates(name, args), s)
+	return runInContainer(wd, append([]string{name}, args...), containerOpts{lock: mutates(name, args)}, s)
 }
 
 // checkContainerMounts fails in the container when the engine did not
@@ -83,8 +89,13 @@ func mutates(name string, args []string) bool {
 	return false
 }
 
+type containerOpts struct {
+	lock        bool
+	hostNetwork bool
+}
+
 // runInContainer runs windlock with args in the container, in project.
-func runInContainer(project string, args []string, lock bool, s streams) error {
+func runInContainer(project string, args []string, opts containerOpts, s streams) error {
 	root, err := tools.Root()
 	if err != nil {
 		return err
@@ -101,7 +112,7 @@ func runInContainer(project string, args []string, lock bool, s streams) error {
 	if err != nil {
 		return err
 	}
-	if lock {
+	if opts.lock {
 		l, err := rootlock.Acquire(root, s.errOut)
 		if err != nil {
 			return err
@@ -125,6 +136,7 @@ func runInContainer(project string, args []string, lock bool, s streams) error {
 		UID:            os.Getuid(),
 		GID:            os.Getgid(),
 		Windows:        runtime.GOOS == "windows",
+		HostNetwork:    opts.hostNetwork,
 	}
 	if term := os.Getenv("TERM"); term != "" {
 		spec.Env = append(spec.Env, "TERM="+term)
@@ -160,12 +172,10 @@ func projectImage(project string) string {
 	return tools.ContainerImage
 }
 
-// holdRootLock takes the root's lock for a native command that writes it.
-// In the container the host launcher already holds it.
+// holdRootLock takes the root's lock for a command that writes it. Inside
+// the container root is the volume's /windlock/root, so locking it serializes
+// container writes (including lazy SDK installs during build) against each other.
 func holdRootLock(root string, log io.Writer) (func(), error) {
-	if container.Inside() {
-		return func() {}, nil
-	}
 	l, err := rootlock.Acquire(root, log)
 	if err != nil {
 		return nil, err
@@ -181,14 +191,14 @@ func newInContainer(dir, name, board, revision string, s streams) error {
 		if revision != "" {
 			args = append(args, "--zephyr", revision)
 		}
-		return runInContainer(appDir, args, true, s)
+		return runInContainer(appDir, args, containerOpts{lock: true}, s)
 	}
 	addFn := func(appDir, name, board, source string, opts setup.TargetOptions, _ io.Writer) error {
 		args := []string{"target", "add", name, "--board", board, "--source", source}
 		if opts.Default {
 			args = append(args, "--default")
 		}
-		return runInContainer(appDir, args, true, s)
+		return runInContainer(appDir, args, containerOpts{lock: true}, s)
 	}
 	return setup.NewWith(dir, name, board, revision, s.errOut, initFn, addFn)
 }

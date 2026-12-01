@@ -17,7 +17,7 @@ import (
 	"github.com/matteomeneghetti/windlock/tools"
 )
 
-// version is set at build time by scripts/build.sh.
+// version is set at build time by scripts/build.sh (via make).
 var version = "dev"
 
 func main() {
@@ -73,6 +73,7 @@ var commands = map[string]func(args []string, s streams) error{
 	"debug":  cmdProbe("debug"),
 	"attach": cmdProbe("attach"),
 	"doctor": cmdDoctor,
+	"dev":    cmdDev,
 	// gdb-remote runs in the container for windlock west debug; not in usage.
 	"gdb-remote": cmdGDBRemote,
 }
@@ -372,6 +373,10 @@ Build and run:
   west <args>    run any other west command
   shell [args]   open a shell in the build environment
   doctor         check this machine and project, and say how to fix problems
+
+Editor:
+  dev setup vscode|zed [--target <name>]
+                 point the editor's clangd at the build environment
 
 Manage:
   target add <name> --board <board> --source <dir> [--default]

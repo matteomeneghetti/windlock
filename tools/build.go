@@ -54,13 +54,16 @@ func extractSource(root, archive, sum string) (string, error) {
 		return "", err
 	}
 	if err := extractTar(archive, dir, 0); err != nil {
+		_ = os.RemoveAll(dir)
 		return "", err
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
+		_ = os.RemoveAll(dir)
 		return "", err
 	}
 	if len(entries) != 1 || !entries[0].IsDir() {
+		_ = os.RemoveAll(dir)
 		return "", fmt.Errorf("%s does not unpack to one top directory", filepath.Base(archive))
 	}
 	return filepath.Join(dir, entries[0].Name()), nil
@@ -78,6 +81,7 @@ func buildFromSourceEnv(root, archive, sum, prefix string, env, args []string, l
 	if err != nil {
 		return err
 	}
+	defer os.RemoveAll(filepath.Dir(src))
 	name := filepath.Base(src)
 	if _, err := os.Stat(filepath.Join(src, "configure")); err != nil {
 		return fmt.Errorf("%s has no configure", name)
@@ -168,6 +172,7 @@ func buildDTC(root string, s Set, archive, sum, bin string, log io.Writer) error
 	if err != nil {
 		return err
 	}
+	defer os.RemoveAll(filepath.Dir(src))
 	fmt.Fprintf(log, "dtc: building\n")
 	lex := filepath.Join(prefixes["flex"], "bin", "flex")
 	bison := filepath.Join(prefixes["bison"], "bin", "bison")

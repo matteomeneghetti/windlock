@@ -3,6 +3,7 @@ package setup
 import (
 	"bytes"
 	"flag"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -180,6 +181,71 @@ func TestLockedPinsSurviveRewrites(t *testing.T) {
 	}
 	if got := reset.Platforms["linux-x86_64"].BuildTools["ninja"]; got.Version != "1.13.2" {
 		t.Fatalf("init ninja %+v", got)
+	}
+}
+
+func TestRelockEntriesOfflineAndPrunesUnusedSDK(t *testing.T) {
+	stub := fetchSums
+	var fetched []string
+	fetchSums = func(versions []string, _ io.Writer) (map[string]string, error) {
+		fetched = append(fetched, versions...)
+		out := map[string]string{}
+		for _, v := range versions {
+			out[v] = testSums[v]
+		}
+		return out, nil
+	}
+	t.Cleanup(func() { fetchSums = stub })
+
+	lock := mustLock(t, "linux-x86_64")
+	// Reordering and toolchain edits require no network calls.
+	reordered := []lockfile.Zephyr{lock.Zephyr[1], lock.Zephyr[0]}
+	reordered[0].Toolchains = []string{"arm-zephyr-eabi", "riscv64-zephyr-elf"}
+	next, err := relockEntries(lock, reordered, "linux-x86_64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fetched) != 0 {
+		t.Fatalf("relockEntries fetched %v", fetched)
+	}
+	if next.Zephyr[0].Name != "4.3.1" || !reflect.DeepEqual(next.Platforms, lock.Platforms) {
+		t.Fatalf("reordered lock %+v", next)
+	}
+
+	// Dropping the entry that uses SDK 1.0.1 prunes 1.0.1 from every platform without network calls.
+	onlyOld, err := relockEntries(lock, lock.Zephyr[1:], "linux-x86_64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fetched) != 0 {
+		t.Fatalf("relockEntries fetched %v", fetched)
+	}
+	for triple, p := range onlyOld.Platforms {
+		if _, ok := p.SDK["1.0.1"]; ok {
+			t.Fatalf("%s still locks unused SDK 1.0.1", triple)
+		}
+	}
+
+	// lockEntriesPreserving skips fetchSums when the added entry uses an already-locked SDK.
+	sameSDK := testEntry("4.3.2", "v4.3.2", strings.Repeat("1", 40), "0.17.4")
+	if _, err := lockEntriesPreserving(onlyOld, append(append([]lockfile.Zephyr(nil), onlyOld.Zephyr...), sameSDK), "linux-x86_64", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if len(fetched) != 0 {
+		t.Fatalf("lockEntriesPreserving fetched %v for already-locked SDK", fetched)
+	}
+
+	// Adding an entry with a new SDK fetches only that SDK's sha256.sum.
+	newSDK := testEntry("4.4.2", "v4.4.2", strings.Repeat("2", 40), "1.0.1")
+	added, err := lockEntriesPreserving(onlyOld, append(append([]lockfile.Zephyr(nil), onlyOld.Zephyr...), newSDK), "linux-x86_64", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(fetched, []string{"1.0.1"}) {
+		t.Fatalf("fetched %v, want [1.0.1]", fetched)
+	}
+	if _, ok := added.Platforms["linux-x86_64"].SDK["1.0.1"]; !ok {
+		t.Fatalf("missing newly fetched SDK 1.0.1")
 	}
 }
 

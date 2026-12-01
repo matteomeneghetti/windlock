@@ -26,7 +26,10 @@ func managedProject(t *testing.T) string {
 		t.Skipf("test entries cannot lock on %s: %v", triple, err)
 	}
 	stub := fetchSums
-	fetchSums = func([]string, io.Writer) (map[string]string, error) { return testSums, nil }
+	fetchSums = func(versions []string, _ io.Writer) (map[string]string, error) {
+		t.Fatalf("unexpected network fetchSums(%v)", versions)
+		return nil, nil
+	}
 	t.Cleanup(func() { fetchSums = stub })
 
 	root := t.TempDir()

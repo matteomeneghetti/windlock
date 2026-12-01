@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -127,10 +128,16 @@ func bootstrapWest(h hostEnv, westSpec string) (string, error) {
 	if err := ensureVenv(h.python(), bootstrap, h.root, h.log); err != nil {
 		return "", err
 	}
+	west := filepath.Join(bootstrap, "bin", "west")
+	if want, ok := strings.CutPrefix(westSpec, "west=="); ok {
+		if got, err := readWestVersion(west, childEnv(h.hostBin, bootstrap, h.root, "")); err == nil && got == want {
+			return west, nil
+		}
+	}
 	if err := pipInstall(bootstrap, h.root, westSpec, h.log); err != nil {
 		return "", err
 	}
-	return filepath.Join(bootstrap, "bin", "west"), nil
+	return west, nil
 }
 
 // ensureWorkspace creates or reuses the workspace for spec.

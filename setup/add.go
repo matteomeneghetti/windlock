@@ -60,7 +60,7 @@ func ZephyrAdd(appDir, revision string, log io.Writer) error {
 	if err != nil {
 		return err
 	}
-	next, err := lockEntries(append(append([]lockfile.Zephyr(nil), lock.Zephyr...), entry), lock.West, h.triple, lockedPins(lock), log)
+	next, err := lockEntriesPreserving(lock, append(append([]lockfile.Zephyr(nil), lock.Zephyr...), entry), h.triple, log)
 	if err != nil {
 		return err
 	}

@@ -7,7 +7,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/matteomeneghetti/windlock/internal/rootlock"
 	"github.com/matteomeneghetti/windlock/lockfile"
 )
 
@@ -209,5 +211,84 @@ func TestLoadConfigRefusesNewerLockfile(t *testing.T) {
 	}
 	if _, _, err := loadConfig(app, "", io.Discard); err == nil || !strings.Contains(err.Error(), "upgrade windlock") {
 		t.Fatalf("newer lockfile err %v", err)
+	}
+}
+
+func TestEnsureBoardSDKWaitsForRootLockAndRechecks(t *testing.T) {
+	root := t.TempDir()
+	ws := filepath.Join(root, "ws")
+	// If ensureBoardSDK actually tried to invoke west, this failing binary would fail the test.
+	west := filepath.Join(ws, ".venv", "bin", "west")
+	if err := os.MkdirAll(filepath.Dir(west), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(west, []byte("#!/bin/sh\nexit 99\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	lock, err := rootlock.Acquire(root, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Release()
+
+	h := hostEnv{root: root, triple: "linux-x86_64", hostBin: root, log: io.Discard}
+	done := make(chan error, 1)
+	go func() {
+		done <- ensureBoardSDK(h, ws, "1.0.1", []string{"arm-zephyr-eabi"})
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("ensureBoardSDK did not wait for root lock (err=%v)", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// Simulate the lock holder completing the SDK install before releasing the lock.
+	_, sdkDir := h.sdkDirs("1.0.1")
+	if err := os.MkdirAll(filepath.Join(sdkDir, "gnu", "arm-zephyr-eabi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sdkDir, "sdk_version"), []byte("1.0.1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := lock.Release(); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("ensureBoardSDK: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("ensureBoardSDK did not finish after lock release")
+	}
+}
+
+func TestBootstrapWestReusesPinnedVersion(t *testing.T) {
+	root := t.TempDir()
+	binDir := filepath.Join(root, "cache", "bootstrap-venv", "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// If bootstrapWest calls pip install, this python fails the test.
+	if err := os.WriteFile(filepath.Join(binDir, "python"), []byte("#!/bin/sh\nexit 99\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(binDir, "west"), []byte("#!/bin/sh\necho 'West version: v1.5.0'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h := hostEnv{root: root, triple: "linux-x86_64", hostBin: root, log: io.Discard}
+	west, err := bootstrapWest(h, "west==1.5.0")
+	if err != nil {
+		t.Fatalf("bootstrapWest ran pip despite matching west: %v", err)
+	}
+	if west != filepath.Join(binDir, "west") {
+		t.Fatalf("west %s", west)
+	}
+	// A different pinned version must still invoke pip.
+	if _, err := bootstrapWest(h, "west==1.6.0"); err == nil {
+		t.Fatal("bootstrapWest skipped pip for a different version")
 	}
 }

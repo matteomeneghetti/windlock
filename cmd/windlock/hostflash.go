@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -53,7 +54,7 @@ var (
 			return err
 		}
 		return container.CopyOut(engine, projectImage(project), "linux/"+runtime.GOARCH,
-			container.VolumeName(root, triple), filepath.Join(ws, "zephyr"), dst, "scripts", "VERSION")
+			container.VolumeName(root, triple), path.Join(filepath.ToSlash(ws), "zephyr"), dst, "scripts", "VERSION")
 	}
 	syncVenv = setup.SyncVenv
 )
@@ -142,6 +143,11 @@ func runHostWest(project string, args []string, s streams) error {
 // runHostDebug runs the runner's debug server on the host and the build's
 // gdb in the container, connected over TCP; attach skips loading the image.
 func runHostDebug(project string, args []string, s streams) error {
+	engine, err := container.FindEngine()
+	if err != nil {
+		return err
+	}
+	hostAddr, hostNet := container.HostAddress(engine, runtime.GOOS)
 	global, rest := splitWestGlobal(args)
 	sub, opts := rest[0], rest[1:]
 	h, err := prepareHostFlash(project, s)
@@ -181,11 +187,11 @@ func runHostDebug(project string, args []string, s streams) error {
 	if err := server.waitReady(30 * time.Second); err != nil {
 		return err
 	}
-	inner := []string{"gdb-remote", "--runner", runner, "--remote", "host.docker.internal:" + port, "--build-dir", domain}
+	inner := []string{"gdb-remote", "--runner", runner, "--remote", hostAddr + ":" + port, "--build-dir", domain}
 	if sub == "debug" {
 		inner = append(inner, "--load")
 	}
-	return runInContainer(project, inner, false, s)
+	return runInContainer(project, inner, containerOpts{hostNetwork: hostNet}, s)
 }
 
 // splitWestGlobal splits west's own options from the subcommand and its
@@ -270,7 +276,7 @@ func cmdProbe(sub string) func([]string, streams) error {
 			return err
 		}
 		if !*noBuild {
-			if err := runInContainer(project, []string{"build", target.Name}, false, s); err != nil {
+			if err := runInContainer(project, []string{"build", target.Name}, containerOpts{}, s); err != nil {
 				return err
 			}
 		}

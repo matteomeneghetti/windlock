@@ -66,6 +66,40 @@ func TestArgvPodmanAndWindows(t *testing.T) {
 	}
 }
 
+func TestHostAddressAndNetwork(t *testing.T) {
+	cases := []struct {
+		engine  Engine
+		goos    string
+		want    string
+		hostNet bool
+	}{
+		{Engine{Path: "docker"}, "darwin", "host.docker.internal", false},
+		{Engine{Path: "nerdctl"}, "darwin", "host.docker.internal", false},
+		{Engine{Path: "podman", Podman: true}, "darwin", "host.containers.internal", false},
+		{Engine{Path: "docker"}, "linux", "127.0.0.1", true},
+		{Engine{Path: "podman", Podman: true}, "linux", "127.0.0.1", true},
+		{Engine{Path: "nerdctl"}, "linux", "127.0.0.1", true},
+	}
+	for _, tc := range cases {
+		got, hostNet := HostAddress(tc.engine, tc.goos)
+		if got != tc.want || hostNet != tc.hostNet {
+			t.Fatalf("%s/%s: got (%q, %v), want (%q, %v)", tc.engine.Path, tc.goos, got, hostNet, tc.want, tc.hostNet)
+		}
+	}
+	s := Spec{
+		Engine:      Engine{Path: "docker"},
+		Image:       "img",
+		Volume:      "vol",
+		Binary:      "/bin/windlock",
+		UID:         -1,
+		GID:         -1,
+		HostNetwork: true,
+	}
+	if argv := strings.Join(s.Argv(), " "); !strings.Contains(argv, "--network=host") {
+		t.Fatalf("HostNetwork argv %q lacks --network=host", argv)
+	}
+}
+
 func TestFindEngine(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"podman", "nerdctl"} {

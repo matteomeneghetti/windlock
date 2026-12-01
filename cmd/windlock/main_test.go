@@ -11,6 +11,7 @@ import (
 	"github.com/matteomeneghetti/windlock/host"
 	"github.com/matteomeneghetti/windlock/invoke"
 	"github.com/matteomeneghetti/windlock/lockfile"
+	"github.com/matteomeneghetti/windlock/tools"
 )
 
 func TestCLIHost(t *testing.T) {
@@ -130,6 +131,7 @@ func TestCLIUsageErrors(t *testing.T) {
 }
 
 func TestCLIProjectCommandsNeedInit(t *testing.T) {
+	t.Setenv(tools.RootEnv, t.TempDir())
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)

@@ -256,3 +256,9 @@ func TestFlashToolsCheck(t *testing.T) {
 		t.Fatalf("no flash tools %+v", r)
 	}
 }
+
+func TestShellQuote(t *testing.T) {
+	if got, want := shellQuote("/windlock/root/a'b c"), `'/windlock/root/a'\''b c'`; got != want {
+		t.Fatalf("shellQuote got %q, want %q", got, want)
+	}
+}

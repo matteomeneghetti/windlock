@@ -3,6 +3,7 @@ package setup
 import (
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 
@@ -65,6 +66,76 @@ func lockedPins(lock lockfile.Lockfile) pinSection {
 // assembleLock builds the lockfile for entries from pins and each SDK's
 // sha256.sum, identically on every host; current must be able to use it.
 func assembleLock(entries []lockfile.Zephyr, westVersion string, sums map[string]string, pins pinSection, current string) (lockfile.Lockfile, error) {
+	return assembleLockWith(entries, westVersion, pins, current, func(version, triple string) (lockfile.Bundle, bool, error) {
+		text, ok := sums[version]
+		if !ok {
+			return lockfile.Bundle{}, false, fmt.Errorf("no sha256.sum for SDK %s", version)
+		}
+		name, sum, err := selectMinimalBundle(text, version, triple)
+		if errors.Is(err, errNoBundle) {
+			return lockfile.Bundle{}, false, nil
+		}
+		if err != nil {
+			return lockfile.Bundle{}, false, err
+		}
+		return lockfile.Bundle{Filename: name, URL: sdkReleaseURL(version, name), SHA256: sum}, true, nil
+	})
+}
+
+// relockEntries reassembles a lockfile from entries using the pins and SDK
+// bundles already recorded in prev, without contacting the network. SDKs no
+// entry references anymore are dropped.
+func relockEntries(prev lockfile.Lockfile, entries []lockfile.Zephyr, current string) (lockfile.Lockfile, error) {
+	return assembleLockWith(entries, prev.West, lockedPins(prev), current, func(version, triple string) (lockfile.Bundle, bool, error) {
+		b, ok := prev.Platforms[triple].SDK[version]
+		return b, ok, nil
+	})
+}
+
+// lockEntriesPreserving reassembles prev with entries, keeping locked SDK
+// bundles for SDKs prev already records and fetching sha256.sum only for new ones.
+func lockEntriesPreserving(prev lockfile.Lockfile, entries []lockfile.Zephyr, current string, log io.Writer) (lockfile.Lockfile, error) {
+	existing := map[string]bool{}
+	for _, v := range prev.SDKs() {
+		if _, ok := prev.Platforms[current].SDK[v]; ok {
+			existing[v] = true
+		}
+	}
+	var missing []string
+	for _, v := range (lockfile.Lockfile{Zephyr: entries}).SDKs() {
+		if !existing[v] {
+			missing = append(missing, v)
+		}
+	}
+	var sums map[string]string
+	if len(missing) > 0 {
+		var err error
+		if sums, err = fetchSums(missing, log); err != nil {
+			return lockfile.Lockfile{}, err
+		}
+	}
+	return assembleLockWith(entries, prev.West, lockedPins(prev), current, func(version, triple string) (lockfile.Bundle, bool, error) {
+		if existing[version] {
+			b, ok := prev.Platforms[triple].SDK[version]
+			return b, ok, nil
+		}
+		text, ok := sums[version]
+		if !ok {
+			return lockfile.Bundle{}, false, fmt.Errorf("no sha256.sum for SDK %s", version)
+		}
+		name, sum, err := selectMinimalBundle(text, version, triple)
+		if errors.Is(err, errNoBundle) {
+			return lockfile.Bundle{}, false, nil
+		}
+		if err != nil {
+			return lockfile.Bundle{}, false, err
+		}
+		return lockfile.Bundle{Filename: name, URL: sdkReleaseURL(version, name), SHA256: sum}, true, nil
+	})
+}
+
+func assembleLockWith(entries []lockfile.Zephyr, westVersion string, pins pinSection, current string,
+	bundleFor func(version, triple string) (lockfile.Bundle, bool, error)) (lockfile.Lockfile, error) {
 	if len(entries) == 0 {
 		return lockfile.Lockfile{}, fmt.Errorf("no zephyr entry to lock")
 	}
@@ -101,21 +172,17 @@ func assembleLock(entries []lockfile.Zephyr, westVersion string, sums map[string
 			if !host.Builds(triple) {
 				break
 			}
-			text, ok := sums[version]
-			if !ok {
-				return lockfile.Lockfile{}, fmt.Errorf("no sha256.sum for SDK %s", version)
-			}
-			name, sum, err := selectMinimalBundle(text, version, triple)
-			if errors.Is(err, errNoBundle) {
-				continue
-			}
+			bundle, ok, err := bundleFor(version, triple)
 			if err != nil {
 				return lockfile.Lockfile{}, err
+			}
+			if !ok {
+				continue
 			}
 			if p.SDK == nil {
 				p.SDK = map[string]lockfile.Bundle{}
 			}
-			p.SDK[version] = lockfile.Bundle{Filename: name, URL: sdkReleaseURL(version, name), SHA256: sum}
+			p.SDK[version] = bundle
 		}
 		if len(p.BuildTools) > 0 || len(p.FlashTools) > 0 || len(p.SDK) > 0 {
 			lock.Platforms[triple] = p

@@ -1,6 +1,9 @@
 package tools
 
 import (
+	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -72,5 +75,36 @@ func TestExtractSourceFindsTopDirectory(t *testing.T) {
 	flat := tarGZ(t, map[string]string{"a": "1", "b": "2"})
 	if _, err := extractSource(root, flat, strings.Repeat("b", 64)); err == nil {
 		t.Fatal("a tarball without one top directory was accepted")
+	}
+	if _, err := os.Stat(filepath.Join(root, "cache", "build", strings.Repeat("b", 64))); !os.IsNotExist(err) {
+		t.Fatalf("failed extractSource left cache/build behind: %v", err)
+	}
+}
+
+func TestBuildFromSourceCleansBuildDir(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("make not on PATH")
+	}
+	root := t.TempDir()
+	prefix := filepath.Join(root, "prefix")
+	sum := strings.Repeat("c", 64)
+	configure := "#!/bin/sh\n" +
+		"prefix=\"${1#--prefix=}\"\n" +
+		"cat > Makefile <<EOF\n" +
+		"all:\n" +
+		"\t@echo built > built.txt\n" +
+		"install:\n" +
+		"\tmkdir -p $prefix/bin\n" +
+		"\tcp built.txt $prefix/bin/built.txt\n" +
+		"EOF\n"
+	archive := tarGZ(t, map[string]string{"fake-1.0/configure": configure})
+	if err := buildFromSource(root, archive, sum, prefix, nil, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(prefix, "bin", "built.txt")); err != nil {
+		t.Fatalf("product not installed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "cache", "build", sum)); !os.IsNotExist(err) {
+		t.Fatalf("build directory was not removed after build: %v", err)
 	}
 }
