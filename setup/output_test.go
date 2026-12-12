@@ -3,6 +3,7 @@ package setup
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,5 +107,44 @@ func TestPruneLogsKeepsNewest(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, gone)); err == nil {
 			t.Fatalf("%s kept", gone)
 		}
+	}
+}
+
+func TestRunCaptureConcurrentStdoutStderr(t *testing.T) {
+	// Exercises concurrent stdout/stderr writes under -race.
+	body := "(i=0; while [ $i -lt 50 ]; do echo out$i; i=$((i+1)); done) &\n" +
+		"(i=0; while [ $i -lt 50 ]; do echo err$i >&2; i=$((i+1)); done) &\nwait\n"
+	var log bytes.Buffer
+	out, err := runCapture(&log, "", nil, script(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "out49") || !strings.Contains(out, "err49") {
+		t.Fatalf("missing output: %q", out)
+	}
+}
+
+func TestRunStdoutSeparatesStderr(t *testing.T) {
+	out, err := runStdout(&bytes.Buffer{}, "", nil, script(t, "echo warning >&2\necho payload\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "payload\n" {
+		t.Fatalf("stdout %q, want %q", out, "payload\n")
+	}
+	_, err = runStdout(io.Discard, "", nil, script(t, "echo boom >&2\nexit 3\n"))
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("stderr lost on failure: %v", err)
+	}
+}
+
+func TestOutputCloseIdempotent(t *testing.T) {
+	o := NewOutput(&bytes.Buffer{}, t.TempDir(), "sync", false)
+	fmt.Fprintf(o, "hi\n")
+	if err := o.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
 	}
 }

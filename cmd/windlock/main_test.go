@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -157,6 +158,20 @@ func TestCLIPassesChildExitCode(t *testing.T) {
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("windlock added output to the child's error: %q", stderr.String())
+	}
+}
+
+func TestCLIWrappedExitErrorPrintsMessage(t *testing.T) {
+	commands["test-wrapped-exit"] = func([]string, streams) error {
+		return fmt.Errorf("target was not added: %w\nfix the board", &invoke.ExitError{Code: 7})
+	}
+	t.Cleanup(func() { delete(commands, "test-wrapped-exit") })
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"test-wrapped-exit"}, nil, &stdout, &stderr); code != 7 {
+		t.Fatalf("exit %d, want 7", code)
+	}
+	if !strings.Contains(stderr.String(), "fix the board") {
+		t.Fatalf("wrapped ExitError guidance swallowed: %q", stderr.String())
 	}
 }
 

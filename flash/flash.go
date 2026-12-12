@@ -101,6 +101,7 @@ type Request struct {
 	// the default target's build/<name>.
 	DefaultBuild string
 	Args         []string // west arguments, the subcommand first
+	Attach       bool     // skip target reset on attach when supported
 }
 
 // Tools are the host programs the runners use.
@@ -161,7 +162,17 @@ func Args(r Request, t Tools) ([]string, string, error) {
 		}
 	}
 	if runner == "openocd" {
-		opts = append(opts, "--openocd", filepath.Join(t.Bin, "openocd"), "--openocd-search", t.OpenOCDScripts)
+		runnerArgs := []string{"--openocd", filepath.Join(t.Bin, "openocd"), "--openocd-search", t.OpenOCDScripts}
+		if r.Attach {
+			// OpenOCD's debugserver resets the target unless told otherwise.
+			runnerArgs = append(runnerArgs, "--cmd-reset-halt", "halt")
+		}
+		// Keep runner flags after "--" when present so west strips "--" cleanly.
+		if rest != nil {
+			rest = append(runnerArgs, rest...)
+		} else {
+			opts = append(opts, runnerArgs...)
+		}
 	}
 	args := append([]string{sub}, opts...)
 	if rest != nil {
@@ -244,9 +255,12 @@ func BuildDir(args []string, project, def string) string {
 	return def
 }
 
-// OptionValue is the value args give the short or long option, or "".
+// OptionValue returns the value of short or long in args (before or after "--"), or "".
 func OptionValue(args []string, short, long string) string {
-	opts, _ := splitDashDash(args)
+	opts, rest := splitDashDash(args)
+	if v := optionValue(rest, short, long); v != "" {
+		return v
+	}
 	return optionValue(opts, short, long)
 }
 

@@ -149,7 +149,12 @@ func runHostDebug(project string, args []string, s streams) error {
 	if err != nil {
 		return err
 	}
-	westArgs, runner, err := flash.Args(flash.Request{Project: project, DefaultBuild: h.defaultBuild, Args: append([]string{"debugserver"}, opts...)}, h.tools)
+	westArgs, runner, err := flash.Args(flash.Request{
+		Project:      project,
+		DefaultBuild: h.defaultBuild,
+		Args:         append([]string{"debugserver"}, opts...),
+		Attach:       sub == "attach",
+	}, h.tools)
 	if err != nil {
 		return err
 	}
@@ -160,10 +165,6 @@ func runHostDebug(project string, args []string, s streams) error {
 	port := flash.OptionValue(opts, "--gdb-port", "--gdb-port")
 	if port == "" {
 		port = debug.Port
-	}
-	// OpenOCD's debugserver resets the target unless told otherwise.
-	if sub == "attach" && runner == "openocd" {
-		westArgs = append(westArgs[:1:1], append([]string{"--cmd-reset-halt", "halt"}, westArgs[1:]...)...)
 	}
 	domain, err := flash.DomainDir(flash.BuildDir(westArgs[1:], project, h.defaultBuild))
 	if err != nil {

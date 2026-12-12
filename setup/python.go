@@ -26,7 +26,7 @@ func pipInstall(venv, root, spec string, log io.Writer) error {
 }
 
 func readWestVersion(west string, env []string) (string, error) {
-	text, err := runCapture(io.Discard, "", env, west, "--version")
+	text, err := runStdout(io.Discard, "", env, west, "--version")
 	if err != nil && strings.TrimSpace(text) == "" {
 		return "", err
 	}

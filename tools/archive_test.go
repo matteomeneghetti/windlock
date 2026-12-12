@@ -89,3 +89,41 @@ func TestExtractHappyPath(t *testing.T) {
 		t.Fatalf("link %s", link)
 	}
 }
+
+func TestExtractRejectsAbsolutePaths(t *testing.T) {
+	for _, name := range []string{"/etc/passwd", "/", "/../etc/passwd", "/top/bin/tool"} {
+		for _, strip := range []int{0, 1} {
+			if rel, ok, err := stripName(name, strip); err == nil {
+				t.Errorf("stripName(%q, %d) accepted: rel=%q ok=%v", name, strip, rel, ok)
+			}
+		}
+	}
+	// PAX global headers with arbitrary names must still be ignored.
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: "/pax_global_header", Typeflag: tar.TypeXGlobalHeader, PAXRecords: map[string]string{"comment": "ok"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: "top/file", Mode: 0o644, Size: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write([]byte("ok")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil || gz.Close() != nil {
+		t.Fatal("close")
+	}
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "pax.tar.gz")
+	if err := os.WriteFile(archive, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(dir, "out")
+	if err := extractTar(archive, dest, 1); err != nil {
+		t.Fatalf("pax global header failed extract: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dest, "file")); err != nil || string(got) != "ok" {
+		t.Fatalf("file %q err %v", got, err)
+	}
+}

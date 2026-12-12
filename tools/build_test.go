@@ -108,3 +108,26 @@ func TestBuildFromSourceCleansBuildDir(t *testing.T) {
 		t.Fatalf("build directory was not removed after build: %v", err)
 	}
 }
+
+func TestRunLoggedUsesBuildEnvPATH(t *testing.T) {
+	envBin := t.TempDir()
+	hostBin := t.TempDir()
+	envTool := filepath.Join(envBin, "only-in-build-env")
+	hostTool := filepath.Join(hostBin, "only-on-host-path")
+	for _, p := range []string{envTool, hostTool} {
+		if err := os.WriteFile(p, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", hostBin)
+	env := []string{"PATH=" + envBin}
+
+	// Must succeed even when the command is absent from the parent process's PATH.
+	if err := runLogged(io.Discard, "", env, "only-in-build-env"); err != nil {
+		t.Fatalf("command in env PATH failed: %v", err)
+	}
+	// Must fail rather than falling back to the parent process's PATH.
+	if err := runLogged(io.Discard, "", env, "only-on-host-path"); err == nil {
+		t.Fatal("leaked binary from parent process PATH")
+	}
+}

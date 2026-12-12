@@ -27,8 +27,12 @@ func (h hostEnv) uvRun(w workspace, args ...string) (string, error) {
 	return runCapture(h.log, w.dir, uvEnv(h.env(w), h.root), h.uv(), args...)
 }
 
+func (h hostEnv) uvStdout(w workspace, args ...string) (string, error) {
+	return runStdout(h.log, w.dir, uvEnv(h.env(w), h.root), h.uv(), args...)
+}
+
 func pythonPins(h hostEnv, w workspace, appDir string, spec entrySpec, westVersion string) (inputs string, pins []string, err error) {
-	text, err := runCapture(io.Discard, w.dir, h.env(w), w.west, "packages", "pip")
+	text, err := runStdout(io.Discard, w.dir, h.env(w), w.west, "packages", "pip")
 	if err != nil {
 		return "", nil, fmt.Errorf("west packages pip: %w", err)
 	}
@@ -162,7 +166,7 @@ func resolvePins(h hostEnv, w workspace, files []string, westVersion string) ([]
 	args := []string{"pip", "compile", "--universal", "--python", filepath.Join(w.venv, "bin", "python"),
 		"--no-header", "--no-annotate", "--quiet", westFile}
 	args = append(args, files...)
-	text, err := h.uvRun(w, args...)
+	text, err := h.uvStdout(w, args...)
 	if err != nil {
 		return nil, fmt.Errorf("uv pip compile: %w", err)
 	}
@@ -201,7 +205,7 @@ func syncPins(h hostEnv, w workspace, pins []string) error {
 	if _, err := h.uvRun(w, "pip", "check", "--python", python); err != nil {
 		return fmt.Errorf("uv pip check: %w", err)
 	}
-	frozen, err := runCapture(io.Discard, w.dir, uvEnv(h.env(w), h.root), h.uv(), "pip", "freeze", "--python", python)
+	frozen, err := runStdout(io.Discard, w.dir, uvEnv(h.env(w), h.root), h.uv(), "pip", "freeze", "--python", python)
 	if err != nil {
 		return fmt.Errorf("uv pip freeze: %w", err)
 	}

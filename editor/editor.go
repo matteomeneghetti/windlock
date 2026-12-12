@@ -33,7 +33,8 @@ func layout(editor, command string, args []string) (string, []setting, error) {
 		}, nil
 	case "zed":
 		return filepath.Join(".zed", "settings.json"), []setting{
-			{[]string{"lsp", "clangd", "binary"}, map[string]any{"path": command, "arguments": args}},
+			{[]string{"lsp", "clangd", "binary", "path"}, command},
+			{[]string{"lsp", "clangd", "binary", "arguments"}, args},
 		}, nil
 	}
 	return "", nil, fmt.Errorf("unknown editor %q; use %s", editor, strings.Join(Editors, " or "))

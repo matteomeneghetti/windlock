@@ -66,6 +66,7 @@ func (o *Output) Close() error {
 		return nil
 	}
 	err := o.file.Close()
+	o.file = nil
 	pruneLogs(filepath.Dir(o.path), keepLogs)
 	return err
 }

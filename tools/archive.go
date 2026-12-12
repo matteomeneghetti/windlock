@@ -45,6 +45,10 @@ func extractTar(archive, dest string, strip int) error {
 		if err != nil {
 			return err
 		}
+		if hdr.Typeflag == tar.TypeXGlobalHeader {
+			// Ignore PAX global headers.
+			continue
+		}
 		rel, ok, err := stripName(hdr.Name, strip)
 		if err != nil {
 			return err
@@ -60,9 +64,6 @@ func extractTar(archive, dest string, strip int) error {
 			return fmt.Errorf("%s: %w", archive, err)
 		}
 		switch hdr.Typeflag {
-		case tar.TypeXGlobalHeader:
-			// Ignore PAX global headers.
-			continue
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0o755); err != nil {
 				return err
@@ -237,11 +238,14 @@ func extractNinja(archive, binDir string) error {
 }
 
 func stripName(name string, strip int) (string, bool, error) {
+	if path.IsAbs(name) || filepath.IsAbs(name) {
+		return "", false, fmt.Errorf("absolute path: %s", name)
+	}
 	cleaned := path.Clean(name)
 	if cleaned == "." {
 		return "", false, nil
 	}
-	if cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+	if path.IsAbs(cleaned) || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
 		return "", false, fmt.Errorf("path escapes: %s", name)
 	}
 	parts := strings.Split(cleaned, "/")
@@ -249,7 +253,7 @@ func stripName(name string, strip int) (string, bool, error) {
 		return "", false, nil
 	}
 	rel := path.Join(parts[strip:]...)
-	if rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
+	if rel == "" || rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
 		return "", false, fmt.Errorf("path escapes: %s", name)
 	}
 	return rel, true, nil

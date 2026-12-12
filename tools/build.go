@@ -289,16 +289,18 @@ func recordCompiler(root, path string) {
 }
 
 func runLogged(log io.Writer, dir string, env []string, name string, args ...string) error {
-	cmd := exec.Command(name, args...)
+	bin := name
+	if env != nil && !strings.ContainsRune(name, os.PathSeparator) {
+		p, err := lookPathIn(name, env)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		bin = p
+	}
+	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
 	if env != nil {
 		cmd.Env = env
-		// exec resolves name with this process's PATH; use the build's.
-		if !strings.ContainsRune(name, os.PathSeparator) {
-			if p, err := lookPathIn(name, env); err == nil {
-				cmd.Path = p
-			}
-		}
 	}
 	var buf bytes.Buffer
 	cmd.Stdout = &buf

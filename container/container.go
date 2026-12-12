@@ -171,15 +171,28 @@ func EnsureVolume(e Engine, image, platform, volume string, uid, gid int) error 
 		return fmt.Errorf("%s volume create %s: %v: %s", filepath.Base(e.Path), volume, err, strings.TrimSpace(string(out)))
 	}
 	script := "mkdir -p " + RootPath + "/home"
-	if uid >= 0 && gid >= 0 {
-		script += fmt.Sprintf(" && chown -R %d:%d %s", uid, gid, RootPath)
+	args := []string{"run", "--rm"}
+	if e.Podman {
+		// Match Spec.Argv so rootless Podman creates home under the keep-id mapping
+		// instead of chowning the volume to a subuid.
+		args = append(args, "--userns=keep-id")
+		if uid >= 0 && gid >= 0 {
+			args = append(args, "--user", fmt.Sprintf("%d:%d", uid, gid))
+		}
+	} else {
+		args = append(args, "--user", "0:0")
+		if uid >= 0 && gid >= 0 {
+			script += fmt.Sprintf(" && chown -R %d:%d %s", uid, gid, RootPath)
+		}
 	}
-	args := []string{"run", "--rm", "--user", "0:0"}
 	if platform != "" {
 		args = append(args, "--platform", platform)
 	}
 	args = append(args, "-v", volume+":"+RootPath, "--entrypoint", "/bin/sh", image, "-c", script)
 	if out, err := exec.Command(e.Path, args...).CombinedOutput(); err != nil {
+		// Remove the uninitialized volume so a failed first run does not leave
+		// a root-owned volume behind for future runs to skip.
+		_ = exec.Command(e.Path, "volume", "rm", volume).Run()
 		return fmt.Errorf("preparing volume %s: %v: %s", volume, err, strings.TrimSpace(string(out)))
 	}
 	return nil

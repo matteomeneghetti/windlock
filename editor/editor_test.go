@@ -53,13 +53,13 @@ func TestSetupCreatesZed(t *testing.T) {
   "lsp": {
     "clangd": {
       "binary": {
+        "path": "/abs/windlock",
         "arguments": [
           "dev",
           "clangd",
           "--target",
           "hub"
-        ],
-        "path": "/abs/windlock"
+        ]
       }
     }
   }
@@ -184,5 +184,37 @@ func TestSetupKeepsHTMLCharacters(t *testing.T) {
 	}
 	if got := read(t, path); !strings.Contains(got, `"**/<a&b>"`) {
 		t.Fatalf("escaped:\n%s", got)
+	}
+}
+
+func TestSetupZedKeepsBinarySiblingsAndIsIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".zed", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	existing := "{\n  \"lsp\": {\n    \"clangd\": {\n      \"binary\": {\n        \"env\": {\"FOO\": \"1\"},\n        \"arguments\": [\"old\"],\n        \"path\": \"old\"\n      }\n    }\n  }\n}\n"
+	if err := os.WriteFile(path, []byte(existing), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Setup(dir, "zed", "windlock", args)
+	if err != nil || !res.Changed {
+		t.Fatalf("first setup %+v err %v", res, err)
+	}
+	afterFirst := read(t, path)
+	if !strings.Contains(afterFirst, `"FOO": "1"`) {
+		t.Fatalf("sibling key under lsp.clangd.binary was dropped:\n%s", afterFirst)
+	}
+	// Key order inside binary ("env", "arguments", "path") must stay preserved,
+	// and a second run must report Changed=false.
+	if strings.Index(afterFirst, `"arguments"`) > strings.Index(afterFirst, `"path"`) {
+		t.Fatalf("key order changed:\n%s", afterFirst)
+	}
+	res2, err := Setup(dir, "zed", "windlock", args)
+	if err != nil || res2.Changed {
+		t.Fatalf("second setup %+v err %v", res2, err)
+	}
+	if read(t, path) != afterFirst {
+		t.Fatal("second setup modified the file")
 	}
 }

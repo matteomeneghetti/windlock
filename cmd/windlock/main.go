@@ -113,6 +113,9 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 	case err == nil:
 		return 0
 	case errors.As(err, &exit):
+		if _, bare := err.(*invoke.ExitError); !bare {
+			fmt.Fprintf(errOut, "windlock: %v\n", err)
+		}
 		return exit.Code
 	case errors.Is(err, errUsage):
 		usage(errOut)

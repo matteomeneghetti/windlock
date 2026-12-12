@@ -218,3 +218,56 @@ func TestDFUSendsOnlyTheDefaultDomain(t *testing.T) {
 		t.Fatalf("args %q err %v", args, err)
 	}
 }
+
+func TestArgsOpenOCDWithDashDash(t *testing.T) {
+	project, build := sysbuildProject(t)
+	args, runner, err := Args(Request{
+		Project:      project,
+		DefaultBuild: build,
+		Args:         []string{"flash", "-r", "openocd", "--", "--gdb-port", "4444"},
+	}, tools())
+	if err != nil || runner != "openocd" {
+		t.Fatalf("runner %s err %v", runner, err)
+	}
+	want := []string{
+		"flash", "-d", build, "-r", "openocd", "--no-rebuild", "--",
+		"--openocd", "/r/host/id/bin/openocd",
+		"--openocd-search", "/r/host/id/openocd/scripts",
+		"--gdb-port", "4444",
+	}
+	if !reflect.DeepEqual(args, want) {
+		t.Fatalf("args\n got %q\nwant %q", args, want)
+	}
+
+	args, _, err = Args(Request{
+		Project:      project,
+		DefaultBuild: build,
+		Args:         []string{"debugserver", "--", "--gdb-port", "4444"},
+		Attach:       true,
+	}, tools())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAttach := []string{
+		"debugserver", "-d", build, "--no-rebuild", "--",
+		"--openocd", "/r/host/id/bin/openocd",
+		"--openocd-search", "/r/host/id/openocd/scripts",
+		"--cmd-reset-halt", "halt",
+		"--gdb-port", "4444",
+	}
+	if !reflect.DeepEqual(args, wantAttach) {
+		t.Fatalf("attach args\n got %q\nwant %q", args, wantAttach)
+	}
+}
+
+func TestOptionValueBeforeAndAfterDashDash(t *testing.T) {
+	if got := OptionValue([]string{"--gdb-port", "4444"}, "--gdb-port", "--gdb-port"); got != "4444" {
+		t.Fatalf("before --: %q", got)
+	}
+	if got := OptionValue([]string{"-r", "openocd", "--", "--gdb-port", "5555"}, "--gdb-port", "--gdb-port"); got != "5555" {
+		t.Fatalf("after --: %q", got)
+	}
+	if got := OptionValue([]string{"--gdb-port=4444", "--", "--gdb-port=5555"}, "--gdb-port", "--gdb-port"); got != "5555" {
+		t.Fatalf("after -- should win: %q", got)
+	}
+}

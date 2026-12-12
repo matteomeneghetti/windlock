@@ -205,6 +205,55 @@ func TestEnsureVolumeCreatesOnce(t *testing.T) {
 	}
 }
 
+func TestEnsureVolumeRemovesVolumeOnPrepFailure(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	engine := filepath.Join(dir, "docker")
+	script := "#!/bin/sh\necho \"$*\" >> " + log + "\n" +
+		"case \"$1 $2\" in\n" +
+		"  'volume inspect') [ -f " + dir + "/made ]; exit $? ;;\n" +
+		"  'volume create') touch " + dir + "/made; exit 0 ;;\n" +
+		"  'volume rm') rm -f " + dir + "/made; exit 0 ;;\n" +
+		"esac\n" +
+		"echo 'pull failed' >&2; exit 1\n"
+	if err := os.WriteFile(engine, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := EnsureVolume(Engine{Path: engine}, "img", "linux/arm64", "vol", 501, 20)
+	if err == nil || !strings.Contains(err.Error(), "pull failed") {
+		t.Fatalf("err %v", err)
+	}
+	raw, _ := os.ReadFile(log)
+	if !strings.Contains(string(raw), "volume rm vol") {
+		t.Fatalf("failed prep did not remove volume:\n%s", raw)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "made")); !os.IsNotExist(err) {
+		t.Fatal("volume marker still exists after failed prep")
+	}
+}
+
+func TestEnsureVolumePodmanUsesKeepID(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	engine := filepath.Join(dir, "podman")
+	script := "#!/bin/sh\necho \"$*\" >> " + log + "\n" +
+		"if [ \"$1 $2\" = 'volume inspect' ]; then exit 1; fi\nexit 0\n"
+	if err := os.WriteFile(engine, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureVolume(Engine{Path: engine, Podman: true}, "img", "linux/arm64", "vol", 1000, 1000); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(log)
+	calls := string(raw)
+	if !strings.Contains(calls, "run --rm --userns=keep-id --user 1000:1000 --platform linux/arm64 -v vol:/windlock/root --entrypoint /bin/sh img -c mkdir -p /windlock/root/home") {
+		t.Fatalf("podman calls:\n%s", calls)
+	}
+	if strings.Contains(calls, "--user 0:0") || strings.Contains(calls, "chown") {
+		t.Fatalf("podman ran root chown:\n%s", calls)
+	}
+}
+
 func fakeEngine(t *testing.T, script string) Engine {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "engine")

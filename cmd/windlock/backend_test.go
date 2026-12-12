@@ -411,3 +411,40 @@ func TestHostDebugUsesEngineHostAddress(t *testing.T) {
 		t.Fatalf("engine args %q hostNetwork=%v, want %v", joined, hasNet, wantHostNet)
 	}
 }
+
+func TestHostAttachCustomPortAfterDashDash(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX sh fake debug server")
+	}
+	_, westLog := hostFlashProject(t)
+	argsFile := filepath.Join(filepath.Dir(os.Getenv(container.EngineEnv)), "engine-args")
+	syncVenv = func(_, _, venv string, _ []string, _ io.Writer) error {
+		west := filepath.Join(venv, "bin", "west")
+		if err := os.MkdirAll(filepath.Dir(west), 0o755); err != nil {
+			return err
+		}
+		script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + westLog + "\necho 'Listening on port 4444 for gdb connections'\nsleep 30\n"
+		return os.WriteFile(west, []byte(script), 0o755)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"west", "attach", "--", "--gdb-port", "4444"}, nil, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d stderr %q", code, stderr.String())
+	}
+	westArgs := readLines(t, westLog)
+	dashIdx, resetIdx := -1, -1
+	for i, a := range westArgs {
+		if a == "--" {
+			dashIdx = i
+		}
+		if a == "--cmd-reset-halt" {
+			resetIdx = i
+		}
+	}
+	if dashIdx < 0 || resetIdx <= dashIdx {
+		t.Fatalf("expected --cmd-reset-halt after --, got %q", westArgs)
+	}
+	if joined := strings.Join(engineArgs(t, argsFile), " "); !strings.Contains(joined, ":4444") {
+		t.Fatalf("gdb-remote did not use custom port 4444: %q", joined)
+	}
+}

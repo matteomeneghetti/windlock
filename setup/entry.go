@@ -173,7 +173,7 @@ func setupPython(h hostEnv, w workspace, appDir string, spec entrySpec, westSpec
 // freezeManifest returns west manifest --freeze --active-only and its projects;
 // inactive projects such as canopennode are not cloned and cannot be frozen.
 func freezeManifest(h hostEnv, w workspace) (string, []lockfile.Project, error) {
-	freeze, err := runCapture(io.Discard, w.dir, h.env(w), w.west, "manifest", "--freeze", "--active-only")
+	freeze, err := runStdout(io.Discard, w.dir, h.env(w), w.west, "manifest", "--freeze", "--active-only")
 	if err != nil {
 		return "", nil, fmt.Errorf("west manifest --freeze: %w", err)
 	}
