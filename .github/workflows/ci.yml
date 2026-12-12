@@ -68,8 +68,10 @@ jobs:
         with:
           go-version: 'stable'
 
-      - name: Check shell scripts
-        run: sh -n scripts/build.sh scripts/install.sh scripts/release.sh
+      - name: Check shell scripts and release notes
+        run: |
+          sh -n scripts/build.sh scripts/install.sh scripts/release.sh
+          test -n "$(go run ./scripts/release-notes)"
 
       - name: Package release archives
         env:

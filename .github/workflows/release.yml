@@ -65,6 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          notes="$(go run ./scripts/release-notes)"
           args=(
             release create "${GITHUB_REF_NAME}"
             dist/windlock-*.tar.gz
@@ -72,6 +73,7 @@ jobs:
             dist/windlock.rb
             --repo "${GITHUB_REPOSITORY}"
             --title "${GITHUB_REF_NAME}"
+            --notes "${notes}"
             --generate-notes
             --verify-tag
           )

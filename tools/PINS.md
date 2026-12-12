@@ -1,6 +1,6 @@
 # Default tool pins
 
-`pins.go` and `flashtools.go` hold the default tool archives `windlock init` writes into a new lockfile. Every checksum was verified against both the publisher's checksum (where available) and a fresh download.
+`pins.go` is the single source of truth for the default Zephyr tag, container image, and tool archives that `windlock init` writes into a new lockfile. Every checksum was verified against both the publisher's checksum (where available) and a fresh download.
 
 After `init`, the lockfile is authoritative: `sync` and `flash` install what the lockfile pins (`build` checks build tools are present and installs missing SDK toolchains), and mutating commands preserve existing pins. Rerun `windlock init` to adopt this binary's defaults.
 
@@ -22,20 +22,21 @@ Source deps build into `cache/build-tools/<key>`, and tool sets install into `ho
 
 Source builds run in a stripped environment (`buildEnv`): isolated `PATH`, `HOME`, and `TMPDIR` under the root, `LANG=C`, `LC_ALL=C`, `SOURCE_DATE_EPOCH=0`, and no user compiler/linker flags. Container builds use the image's compiler; macOS host builds use Xcode Command Line Tools `clang` directly (bypassing `/usr/bin` `xcrun` shims). `windlock doctor` reports which compiler built host tools.
 
-## Versions and checksum sources
+## Checksum sources
 
-| Tool | Version | Checksum source |
-| --- | --- | --- |
-| CMake | 3.31.12 | Kitware `cmake-3.31.12-SHA-256.txt` |
-| Ninja | 1.13.2 | GitHub release asset digest |
-| CPython | 3.12.15 | astral-sh `python-build-standalone` `20261021` `SHA256SUMS` |
-| dtc | 1.8.1 | kernel.org `sha256sums.asc` |
-| gperf | 3.3 | GNU 3.3 release announcement |
-| OpenOCD | 0.12.0-7 (xPack) | xPack `.sha` asset and GitHub digest |
-| dfu-util | 0.11 | SourceForge signed MD5 + fresh download (matches Homebrew) |
-| uv | 0.13.6 | Release `.sha256` asset and GitHub digest |
+Current versions, URLs, and SHA-256 digests live in [pins.go](pins.go) (and in each release's notes on GitHub Releases). Publisher verification sources:
 
-Locked source tarballs: `m4` 1.4.21, `flex` 2.6.4, `bison` 3.8.2, and `libusb` 1.0.30 (GitHub digest, matches Homebrew).
+| Tool | Checksum source |
+| --- | --- |
+| CMake | Kitware `cmake-<ver>-SHA-256.txt` |
+| Ninja | GitHub release asset digest |
+| CPython | astral-sh `python-build-standalone` `SHA256SUMS` |
+| dtc | kernel.org `sha256sums.asc` |
+| gperf | GNU release announcement |
+| OpenOCD | xPack `.sha` asset and GitHub digest |
+| dfu-util | SourceForge signed MD5 + fresh download (matches Homebrew) |
+| uv | Release `.sha256` asset and GitHub digest |
+| `m4`, `flex`, `bison`, `libusb` | Publisher tarballs verified against upstream digests / Homebrew |
 
 Version notes:
 - **CMake 3.31:** Last 3.x release; CMake 4 rejects `cmake_minimum_required` below 3.5 (Zephyr v4.4.2 uses 3.20.0).
@@ -61,6 +62,6 @@ Checked:
 ## Updating a pin
 
 1. Download the archive, compute its SHA-256, and verify against the publisher's checksum.
-2. Update `Version`, `URL`, and `SHA256` in `pins.go` or `flashtools.go`. If install behavior changes, update the recipe and bump its `revision` in `recipes.go`.
+2. Update `Version`, `URL`, and `SHA256` in `pins.go`. If install behavior changes, update the recipe and bump its `revision` in `recipes.go`.
 3. Regenerate the golden lockfile: `go test ./setup -run IsIdentical -update`.
 4. Run `make check`.

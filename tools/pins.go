@@ -2,7 +2,36 @@ package tools
 
 import "fmt"
 
-// Default tool pins written by windlock init; see PINS.md for checksum sources.
+// Default stack and tool pins written by windlock init; see PINS.md for checksum sources.
+
+// DefaultZephyr is the Zephyr tag windlock init uses when --zephyr is omitted.
+const DefaultZephyr = "v4.4.2"
+
+// WestFloor is the minimum west version windlock init installs when not yet locked.
+const WestFloor = "west>=0.14.0"
+
+// ContainerImage is Zephyr's ci-base v0.29.4 multi-arch digest (amd64/arm64).
+// Supplies base OS tools (git, make, cc, clangd); pinned build tools install inside it.
+const ContainerImage = "ghcr.io/zephyrproject-rtos/ci-base@sha256:0a4e08683a5582748696dd28d1633566be04218174811eb532e170a13e14959b"
+
+const openocdVersion = "0.12.0-7"
+
+func openocdArchive(platform, sum string) Tool {
+	file := "xpack-openocd-" + openocdVersion + "-" + platform + ".tar.gz"
+	return Tool{
+		Name:    "openocd",
+		Version: openocdVersion,
+		URL:     "https://github.com/xpack-dev-tools/openocd-xpack/releases/download/v" + openocdVersion + "/" + file,
+		SHA256:  sum,
+	}
+}
+
+var dfuUtilArchive = Tool{
+	Name:    "dfu-util",
+	Version: "0.11",
+	URL:     "https://dfu-util.sourceforge.net/releases/dfu-util-0.11.tar.gz",
+	SHA256:  "b4b53ba21a82ef7e3d4c47df2952adf5fa494f499b6b0b57c58c5d04ae8ff19e",
+}
 
 var dtcArchive = Tool{
 	Name:    "dtc",
@@ -137,10 +166,6 @@ var defaultSources = []Tool{
 		SHA256:  "fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf",
 	},
 }
-
-// ContainerImage is Zephyr's ci-base v0.29.4 multi-arch digest (amd64/arm64).
-// Supplies base OS tools (git, make, cc, clangd); pinned build tools install inside it.
-const ContainerImage = "ghcr.io/zephyrproject-rtos/ci-base@sha256:0a4e08683a5582748696dd28d1633566be04218174811eb532e170a13e14959b"
 
 // BinNames are the executables an installed tool set's bin directory can hold.
 var BinNames = []string{"cmake", "ninja", "python3", "dtc", "gperf", "uv", "openocd", "dfu-util"}
