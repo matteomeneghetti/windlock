@@ -36,8 +36,6 @@ Warning: the first run takes a few minutes to pull the base image and install Ze
 
 ### Prebuilt binary (macOS & Linux)
 
-Once a release is published on GitHub Releases:
-
 ```sh
 curl -fsSL https://raw.githubusercontent.com/matteomeneghetti/windlock/main/scripts/install.sh | sh
 ```

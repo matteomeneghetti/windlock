@@ -18,9 +18,12 @@ import (
 )
 
 // releasedSchemas holds the sha256 of every schema file a release has
-// shipped. A released schema never changes (SCHEMA.md, rule 7); each
+// shipped. A released schema never changes (SCHEMA.md, rule 6); each
 // release adds its new files here.
-var releasedSchemas = map[string]string{}
+var releasedSchemas = map[string]string{
+	"config-v1.json":   "9cb4bdca7d8f1f90738f53b430ace6f1c4703e8463d8c392213a60be90e49053",
+	"lockfile-v1.json": "84d91779b323ddda2a1806aa201622760f5ff2348656668103c78ed0698a11c1",
+}
 
 const schemaDir = "../schema"
 

@@ -20,8 +20,6 @@ description: Install windlock and build, flash, and sync your first Zephyr proje
 
 ### Prebuilt binary (macOS & Linux)
 
-Once a release is published on GitHub Releases:
-
 ```sh
 curl -fsSL https://raw.githubusercontent.com/matteomeneghetti/windlock/main/scripts/install.sh | sh
 ```

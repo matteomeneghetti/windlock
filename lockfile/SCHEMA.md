@@ -16,7 +16,7 @@ Go structs in `schema_gen.go` are generated from the current schemas via `go gen
 3. Files newer than `Schema` fail asking the user to upgrade `windlock`. Files older than `MinSchema` fail asking the user to rerun `windlock init`.
 4. Read-only commands (`sync`, `build`, `flash`, `doctor`) migrate in memory without rewriting the file and print a one-line hint. Mutating commands (`init`, `target add`, ...) write the current schema. A `windlock migrate` command (to rewrite the schema without re-resolving pins) will be added with schema 2.
 5. Before 1.0, any release may raise `MinSchema` (with a release note); from 1.0 onward, only major releases may.
-6. Released schema files are immutable. `TestReleasedSchemasAreFrozen` checks their SHA-256 hashes. Until `v0.1.0` is tagged, v1 may still be edited in place.
+6. Released schema files are immutable. `TestReleasedSchemasAreFrozen` checks their SHA-256 hashes.
 
 ## Bumping a schema version
 
@@ -28,4 +28,4 @@ Go structs in `schema_gen.go` are generated from the current schemas via `go gen
 
 ## Changelog
 
-- **lockfile 1, config 1** (unreleased): initial versioned formats.
+- **lockfile 1, config 1** (v0.1.0): initial versioned formats.
