@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    name: Check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+
+      - name: Formatting and vet
+        run: make fmt-check vet
+
+      - name: Test
+        run: go test -race ./...
+
+      - name: Build binary
+        run: |
+          make build
+          ./bin/windlock --version
+          ./bin/windlock --help >/dev/null
+
+  schema:
+    name: Schema codegen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+
+      - name: Check generated schema types are current
+        env:
+          WINDLOCK_CHECK_GENERATE: '1'
+        run: go test -v ./lockfile -run TestGeneratedTypesAreCurrent
+
+  package:
+    name: Release packaging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+
+      - name: Check shell scripts
+        run: sh -n scripts/build.sh scripts/install.sh scripts/release.sh
+
+      - name: Package release archives
+        env:
+          VERSION: v0.0.0-ci
+        run: make release
+
+      - name: Verify archives and Homebrew formula
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          test -s dist/windlock.rb
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          tar -xzf dist/windlock-v0.0.0-ci-linux-amd64.tar.gz -C "$tmp"
+          test "$("$tmp/windlock-v0.0.0-ci-linux-amd64/windlock" --version)" = "windlock v0.0.0-ci"
+          "$tmp/windlock-v0.0.0-ci-linux-amd64/windlock" --help >/dev/null
+          test -z "$(git status --porcelain)"

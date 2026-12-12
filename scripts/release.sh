@@ -1,12 +1,12 @@
 #!/bin/sh
 # Packages cross-platform release archives into dist/, generates SHA256SUMS
-# and a Homebrew formula (dist/windlock.rb), and with --publish uploads them
-# to GitHub Releases via the gh CLI.
+# and a Homebrew formula (dist/windlock.rb). With --publish, runs checks,
+# tags the commit, and pushes the tag so GitHub Actions builds and publishes
+# the release.
 #
 # Usage:
 #   scripts/release.sh                       # build archives into dist/
-#   scripts/release.sh --publish v0.1.0      # check, build, and publish release
-#   scripts/release.sh --publish --draft v0.1.0
+#   scripts/release.sh --publish v0.1.0      # check, tag, and push to publish
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -15,13 +15,12 @@ REPO=${REPO:-matteomeneghetti/windlock}
 RELEASE_PLATFORMS=${RELEASE_PLATFORMS:-"darwin/arm64 darwin/amd64 linux/arm64 linux/amd64"}
 
 publish=0
-draft=0
 version=${VERSION:-}
+arg_version=
 
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--publish) publish=1 ;;
-	--draft) draft=1 ;;
 	-h|--help)
 		sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
 		exit 0
@@ -31,10 +30,11 @@ while [ $# -gt 0 ]; do
 		exit 1
 		;;
 	*)
-		if [ -n "$version" ]; then
+		if [ -n "$arg_version" ]; then
 			echo "release.sh: unexpected argument: $1" >&2
 			exit 1
 		fi
+		arg_version=$1
 		version=$1
 		;;
 	esac
@@ -57,23 +57,23 @@ sha256_file() {
 }
 
 if [ "$publish" -eq 1 ]; then
-	case "$version" in
-	v[0-9]*.[0-9]*.[0-9]*) ;;
-	*)
+	if ! printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$'; then
 		echo "release.sh: --publish requires a semver tag like v0.1.0 (got: $version)" >&2
 		exit 1
-		;;
-	esac
+	fi
 	if [ -n "$(git status --porcelain)" ]; then
 		echo "release.sh: git working tree is dirty; commit or stash changes before publishing" >&2
 		exit 1
 	fi
-	if ! command -v gh >/dev/null 2>&1; then
-		echo "release.sh: gh CLI is required for --publish (https://cli.github.com)" >&2
+	if git rev-parse -q --verify "refs/tags/${version}" >/dev/null; then
+		echo "release.sh: tag $version already exists" >&2
 		exit 1
 	fi
-	gh auth status >/dev/null
 	make check
+	git tag -a "$version" -m "Release $version"
+	git push origin "$version"
+	echo "pushed tag $version; GitHub Actions will publish https://github.com/${REPO}/releases/tag/${version}"
+	exit 0
 fi
 
 rm -rf dist
@@ -90,19 +90,20 @@ for p in $RELEASE_PLATFORMS; do
 	mkdir -p "$stage"
 	VERSION="$version" GOOS="$os" GOARCH="$arch" OUT="$stage/windlock" scripts/build.sh
 	cp LICENSE README.md "$stage/"
-	tar -czf "dist/${name}.tar.gz" -C "$tmp" "$name"
+	COPYFILE_DISABLE=1 tar -czf "dist/${name}.tar.gz" -C "$tmp" "$name"
 	echo "packaged dist/${name}.tar.gz"
 done
 
 (
 	cd dist
 	: > SHA256SUMS
-	for f in $(LC_ALL=C ls windlock-*.tar.gz); do
+	LC_ALL=C
+	export LC_ALL
+	for f in windlock-*.tar.gz; do
 		printf '%s  %s\n' "$(sha256_file "$f")" "$f" >> SHA256SUMS
 	done
 )
 
-# Generate a ready-to-use Homebrew formula when all 4 standard targets exist.
 ver_bare=${version#v}
 formula_sha() {
 	awk -v f="$1" '$2 == f { print $1 }' dist/SHA256SUMS
@@ -151,17 +152,4 @@ class Windlock < Formula
 end
 EOF
 	echo "generated dist/windlock.rb"
-fi
-
-if [ "$publish" -eq 1 ]; then
-	if ! git rev-parse -q --verify "refs/tags/${version}" >/dev/null; then
-		git tag -a "$version" -m "Release $version"
-	fi
-	git push origin "$version"
-	if [ "$draft" -eq 1 ]; then
-		gh release create "$version" dist/windlock-*.tar.gz dist/SHA256SUMS --repo "$REPO" --title "$version" --generate-notes --draft
-	else
-		gh release create "$version" dist/windlock-*.tar.gz dist/SHA256SUMS --repo "$REPO" --title "$version" --generate-notes
-	fi
-	echo "published release $version to https://github.com/${REPO}/releases/tag/${version}"
 fi
