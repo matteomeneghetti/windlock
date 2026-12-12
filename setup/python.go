@@ -12,7 +12,7 @@ func ensureVenv(python, venv, root string, log io.Writer) error {
 	if _, err := os.Stat(filepath.Join(venv, "bin", "python")); err == nil {
 		return nil
 	}
-	fmt.Fprintf(log, "creating venv %s\n", venv)
+	fmt.Fprintf(childLog(log), "creating venv %s\n", venv)
 	if err := os.MkdirAll(filepath.Dir(venv), 0o755); err != nil {
 		return err
 	}
@@ -21,7 +21,7 @@ func ensureVenv(python, venv, root string, log io.Writer) error {
 
 func pipInstall(venv, root, spec string, log io.Writer) error {
 	python := filepath.Join(venv, "bin", "python")
-	fmt.Fprintf(log, "pip install %s\n", spec)
+	fmt.Fprintf(childLog(log), "pip install %s\n", spec)
 	return runStreaming(log, "", childEnv(filepath.Dir(python), venv, root, ""), python, "-m", "pip", "install", spec)
 }
 

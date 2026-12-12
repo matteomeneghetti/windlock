@@ -99,9 +99,7 @@ func childWriter(log io.Writer, name string, args []string) (io.Writer, *Output,
 		return log, nil, false
 	}
 	out := o.child()
-	if o.file != nil {
-		fmt.Fprintf(o.file, "$ %s %s\n", name, strings.Join(args, " "))
-	}
+	o.logLine(fmt.Sprintf("$ %s %s", name, strings.Join(args, " ")))
 	return out, o, true
 }
 

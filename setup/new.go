@@ -68,14 +68,25 @@ func (s newSteps) run(dir, name, board, zephyr string, log io.Writer) error {
 		}
 	}
 	source := "apps/" + name
-	fmt.Fprintf(log, "created %s with application %s\n", dir, source)
+	st := logStyle(log)
+	statusNote(log, fmt.Sprintf("created %s (%s)", dir, source))
 	if board == "" {
 		initCmd := "windlock init"
 		if zephyr != "" {
 			initCmd += " --zephyr " + zephyr
 		}
-		fmt.Fprintf(log, "next:\n  cd %s\n  %s\n  windlock target add %s --board <board> --source %s\n  windlock build\n",
-			dir, initCmd, name, source)
+		if st.Enabled() {
+			fmt.Fprintf(log, "\n%s\n  %s\n  %s\n  %s\n  %s\n",
+				st.Bold("Next steps:"),
+				st.Cyan("cd "+dir),
+				st.Cyan(initCmd),
+				st.Cyan(fmt.Sprintf("windlock target add %s --board <board> --source %s", name, source)),
+				st.Cyan("windlock build"),
+			)
+		} else {
+			fmt.Fprintf(log, "next:\n  cd %s\n  %s\n  windlock target add %s --board <board> --source %s\n  windlock build\n",
+				dir, initCmd, name, source)
+		}
 		return nil
 	}
 	if err := s.init(dir, zephyr, log); err != nil {
@@ -85,7 +96,11 @@ func (s newSteps) run(dir, name, board, zephyr string, log io.Writer) error {
 		return fmt.Errorf("%s is created and initialised, but its target was not added: %w\nfix the board, then run in %s: windlock target add %s --board <board> --source %s",
 			dir, err, dir, name, source)
 	}
-	fmt.Fprintf(log, "ready: cd %s && windlock build\n", dir)
+	if st.Enabled() {
+		statusNote(log, fmt.Sprintf("ready: %s", st.Cyan(fmt.Sprintf("cd %s && windlock build", dir))))
+	} else {
+		fmt.Fprintf(log, "ready: cd %s && windlock build\n", dir)
+	}
 	return nil
 }
 

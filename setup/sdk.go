@@ -14,7 +14,7 @@ func installSDK(h hostEnv, w workspace, version string, toolchains []string) err
 	if SDKInstalled(sdkDir, version) {
 		want = missingToolchains(sdkDir, toolchains)
 		if len(want) == 0 {
-			fmt.Fprintf(log, "sdk already installed at %s\n", sdkDir)
+			statusNote(log, fmt.Sprintf("zephyr SDK %s ready", version))
 			return nil
 		}
 	}
@@ -32,8 +32,19 @@ func installSDK(h hostEnv, w workspace, version string, toolchains []string) err
 		args = append(args, "-t")
 		args = append(args, want...)
 	}
-	fmt.Fprintf(log, "west %s\n", strings.Join(args, " "))
-	text, err := runCapture(log, w.dir, childEnv(h.hostBin, w.venv, root, tmp), w.west, args...)
+	label := fmt.Sprintf("installing zephyr SDK %s", version)
+	done := fmt.Sprintf("installed zephyr SDK %s", version)
+	if len(want) > 0 {
+		detail := " (" + strings.Join(want, ", ") + ")"
+		label += detail
+		done += detail
+	}
+	var text string
+	err := runSimpleStep(log, label, done, func() error {
+		var rerr error
+		text, rerr = runCapture(log, w.dir, childEnv(h.hostBin, w.venv, root, tmp), w.west, args...)
+		return rerr
+	})
 	if err != nil {
 		if !SDKInstalled(sdkDir, version) {
 			if rmErr := removeIncompleteSDK(installBase, version); rmErr != nil {

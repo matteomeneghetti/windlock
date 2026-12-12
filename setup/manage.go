@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/matteomeneghetti/windlock/host"
+	"github.com/matteomeneghetti/windlock/internal/ui"
 	"github.com/matteomeneghetti/windlock/lockfile"
 	"github.com/matteomeneghetti/windlock/tools"
 )
@@ -70,7 +71,7 @@ func (m managed) save(cfg lockfile.Config, lock lockfile.Lockfile) error {
 	if err := lockfile.WriteFile(m.lockPath, lock); err != nil {
 		return err
 	}
-	fmt.Fprintf(m.h.log, "wrote %s and %s\n", m.cfgPath, m.lockPath)
+	statusNote(m.h.log, fmt.Sprintf("wrote %s and %s", lockfile.ConfigFilename, lockfile.Filename))
 	return nil
 }
 
@@ -134,11 +135,11 @@ func TargetAdd(appDir, name, board, source string, opts TargetOptions, log io.Wr
 	if err := m.save(cfg, lock); err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "target %s: board %s, source %s\n", name, board, source)
+	statusNote(log, fmt.Sprintf("target %s: board %s, source %s", name, board, source))
 	if sysbuild {
-		fmt.Fprintf(log, "target %s: sysbuild on (%s); windlock build %s passes --sysbuild\n", name, why, name)
+		statusNote(log, fmt.Sprintf("target %s: sysbuild on (%s); windlock build %s passes --sysbuild", name, why, name))
 	} else if why != "" {
-		fmt.Fprintf(log, "target %s: sysbuild off (%s)\n", name, why)
+		statusNote(log, fmt.Sprintf("target %s: sysbuild off (%s)", name, why))
 	}
 	return nil
 }
@@ -181,7 +182,8 @@ func TargetRemove(appDir, name string, log io.Writer) error {
 		return err
 	}
 	if cfg.Target == "" && len(cfg.Targets) > 0 {
-		fmt.Fprintf(log, "%s was the default target; set another with windlock target default <name>\n", name)
+		st := logStyle(log)
+		fmt.Fprintf(log, "%s\n", st.Dim(fmt.Sprintf("%s was the default target; set another with windlock target default <name>", name)))
 	}
 	return nil
 }
@@ -200,7 +202,7 @@ func TargetDefault(appDir, name string, log io.Writer) error {
 	if err := lockfile.WriteConfigFile(m.cfgPath, cfg); err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "default target %s\n", name)
+	statusNote(log, fmt.Sprintf("default target %s", name))
 	return nil
 }
 
@@ -215,11 +217,43 @@ func TargetList(appDir string, out, log io.Writer) error {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	if !ui.IsTTY(out) {
+		for _, name := range names {
+			t := m.cfg.Targets[name]
+			line := fmt.Sprintf("%s %s  %s  %s", mark(name == m.cfg.Target), name, t.Board, t.Source)
+			if t.Sysbuild {
+				line += "  sysbuild"
+			}
+			fmt.Fprintln(out, line)
+		}
+		return nil
+	}
+	st := ui.For(out)
+	if len(names) == 0 {
+		fmt.Fprintln(out, st.Dim("no targets configured; add one with windlock target add <name> --board <board> --source <dir>"))
+		return nil
+	}
+	var nameW, boardW, srcW int
 	for _, name := range names {
 		t := m.cfg.Targets[name]
-		line := fmt.Sprintf("%s %s  %s  %s", mark(name == m.cfg.Target), name, t.Board, t.Source)
+		nameW = max(nameW, len(name))
+		boardW = max(boardW, len(t.Board))
+		srcW = max(srcW, len(t.Source))
+	}
+	for _, name := range names {
+		t := m.cfg.Targets[name]
+		isDef := name == m.cfg.Target
+		marker := " "
+		styledName := name
+		if isDef {
+			marker = st.BoldGreen("*")
+			styledName = st.Bold(name)
+		}
+		line := fmt.Sprintf("%s %s  %s  ", marker, ui.PadRight(styledName, len(name), nameW), ui.PadRight(st.Cyan(t.Board), len(t.Board), boardW))
 		if t.Sysbuild {
-			line += "  sysbuild"
+			line += ui.PadRight(t.Source, len(t.Source), srcW) + "  " + st.Dim("sysbuild")
+		} else {
+			line += t.Source
 		}
 		fmt.Fprintln(out, line)
 	}
@@ -272,7 +306,7 @@ func ZephyrDefault(appDir, revision string, log io.Writer) error {
 	if err := m.save(cfg, next); err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "default zephyr %s\n", next.Zephyr[0].Name)
+	statusNote(log, fmt.Sprintf("default zephyr %s", next.Zephyr[0].Name))
 	return nil
 }
 
@@ -282,12 +316,32 @@ func ZephyrList(appDir string, out, log io.Writer) error {
 	if err != nil {
 		return err
 	}
-	for i, e := range m.lock.Zephyr {
-		commit := e.Commit
-		if len(commit) > 8 {
-			commit = commit[:8]
+	if !ui.IsTTY(out) {
+		for i, e := range m.lock.Zephyr {
+			fmt.Fprintf(out, "%s %s  %s  %s  sdk %s\n", mark(i == 0), e.Name, e.Revision, shortCommit(e.Commit), e.SDK)
 		}
-		fmt.Fprintf(out, "%s %s  %s  %s  sdk %s\n", mark(i == 0), e.Name, e.Revision, commit, e.SDK)
+		return nil
+	}
+	st := ui.For(out)
+	var nameW, revW int
+	for _, e := range m.lock.Zephyr {
+		nameW = max(nameW, len(e.Name))
+		revW = max(revW, len(e.Revision))
+	}
+	for i, e := range m.lock.Zephyr {
+		marker := " "
+		styledName := e.Name
+		if i == 0 {
+			marker = st.BoldGreen("*")
+			styledName = st.Bold(e.Name)
+		}
+		fmt.Fprintf(out, "%s %s  %s  %s  %s\n",
+			marker,
+			ui.PadRight(styledName, len(e.Name), nameW),
+			ui.PadRight(st.Cyan(e.Revision), len(e.Revision), revW),
+			st.Dim(shortCommit(e.Commit)),
+			st.Dim("sdk "+e.SDK),
+		)
 	}
 	return nil
 }

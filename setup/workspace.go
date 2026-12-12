@@ -164,7 +164,7 @@ func ensureManifestWorkspace(h hostEnv, plan workspacePlan, appDir, westBin stri
 	link := filepath.Join(plan.dir, plan.selfPath)
 	westDir := localWestDir(plan.dir, plan.selfPath)
 	if info, err := os.Stat(filepath.Join(westDir, ".west")); err == nil && info.IsDir() {
-		fmt.Fprintf(h.log, "workspace %s\n", plan.dir)
+		statusNote(h.log, "manifest workspace ready")
 		return ensureProjectSymlink(link, appDir)
 	}
 	if err := os.MkdirAll(plan.dir, 0o755); err != nil {
@@ -177,8 +177,13 @@ func ensureManifestWorkspace(h hostEnv, plan workspacePlan, appDir, westBin stri
 	parentWest := filepath.Join(filepath.Dir(appDir), ".west")
 	_, userErr := os.Stat(userWest)
 	_, parentErr := os.Stat(parentWest)
-	fmt.Fprintf(h.log, "west init -l %s\n", plan.selfPath)
-	err := runStreaming(h.log, plan.dir, childEnv(h.hostBin, "", h.root, ""), westBin, plan.init...)
+	err := runSimpleStep(h.log,
+		"initializing manifest workspace",
+		"initialized manifest workspace",
+		func() error {
+			return runStreaming(h.log, plan.dir, childEnv(h.hostBin, "", h.root, ""), westBin, plan.init...)
+		},
+	)
 	if err != nil {
 		_ = os.RemoveAll(plan.dir)
 		return fmt.Errorf("west init: %w", err)

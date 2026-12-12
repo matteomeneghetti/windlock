@@ -448,3 +448,27 @@ func TestHostAttachCustomPortAfterDashDash(t *testing.T) {
 		t.Fatalf("gdb-remote did not use custom port 4444: %q", joined)
 	}
 }
+
+func TestContainerBackendForwardsColorEnv(t *testing.T) {
+	argsFile := containerProject(t)
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "1")
+	t.Setenv("CLICOLOR_FORCE", "1")
+	t.Setenv("CI", "true")
+
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"sync"}, nil, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d stderr %q", code, stderr.String())
+	}
+	joined := strings.Join(engineArgs(t, argsFile), " ")
+	for _, want := range []string{
+		"-e TERM=xterm-256color",
+		"-e NO_COLOR=1",
+		"-e CLICOLOR_FORCE=1",
+		"-e CI=true",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("engine args %q lack %q", joined, want)
+		}
+	}
+}

@@ -58,8 +58,7 @@ func Sync(appDir string, log io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "installing build tools\n")
-	bin, err := tools.Install(set, log)
+	bin, err := installBuildTools(set, log)
 	if err != nil {
 		return err
 	}
@@ -90,7 +89,7 @@ func Sync(appDir string, log io.Writer) error {
 		return fmt.Errorf("this host does not reproduce %s (want is the file, got is this host):\n  %s\nIf %s or the upstream trees changed on purpose, rerun windlock init",
 			lockfile.Filename, strings.Join(diff, "\n  "), lockfile.ConfigFilename)
 	}
-	fmt.Fprintf(log, "sync complete\n")
+	statusNote(log, "sync complete")
 	return nil
 }
 
@@ -123,7 +122,7 @@ func checkBundles(lock lockfile.Lockfile, sums map[string]string, triple string,
 		if err := checkBundle(p.SDK[version], sums[version], version, triple); err != nil {
 			return err
 		}
-		fmt.Fprintf(log, "sdk %s bundle for %s matches sha256.sum\n", version, triple)
+		fmt.Fprintf(childLog(log), "sdk %s bundle for %s matches sha256.sum\n", version, triple)
 	}
 	return nil
 }

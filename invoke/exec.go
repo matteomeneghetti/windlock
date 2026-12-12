@@ -12,6 +12,7 @@ import (
 
 	"github.com/matteomeneghetti/windlock/host"
 	"github.com/matteomeneghetti/windlock/internal/envvar"
+	"github.com/matteomeneghetti/windlock/internal/ui"
 	"github.com/matteomeneghetti/windlock/lockfile"
 	"github.com/matteomeneghetti/windlock/setup"
 	"github.com/matteomeneghetti/windlock/tools"
@@ -53,9 +54,18 @@ func Build(appDir, targetName string, extra []string, s Streams) error {
 	if err := removeStaleBuild(buildDir, s.ErrOut); err != nil {
 		return err
 	}
-	fmt.Fprintf(s.ErrOut, "ZEPHYR_BASE=%s\n", envvar.Get(cmd.Env, "ZEPHYR_BASE"))
-	fmt.Fprintf(s.ErrOut, "ZEPHYR_SDK_INSTALL_DIR=%s\n", envvar.Get(cmd.Env, "ZEPHYR_SDK_INSTALL_DIR"))
-	fmt.Fprintf(s.ErrOut, "west %s\n", strings.Join(cmd.Args, " "))
+	if st := ui.For(s.ErrOut); st.Enabled() {
+		meta := target.Board
+		if entry, err := lock.DefaultEntry(); err == nil {
+			meta = fmt.Sprintf("%s, zephyr %s, sdk %s", target.Board, entry.Name, entry.SDK)
+		}
+		fmt.Fprintf(s.ErrOut, "%s %s %s\n", st.Cyan("▸"), st.Bold("build "+target.Name), st.Dim("("+meta+")"))
+		fmt.Fprintf(s.ErrOut, "  %s\n", st.Dim("west "+strings.Join(cmd.Args, " ")))
+	} else {
+		fmt.Fprintf(s.ErrOut, "ZEPHYR_BASE=%s\n", envvar.Get(cmd.Env, "ZEPHYR_BASE"))
+		fmt.Fprintf(s.ErrOut, "ZEPHYR_SDK_INSTALL_DIR=%s\n", envvar.Get(cmd.Env, "ZEPHYR_SDK_INSTALL_DIR"))
+		fmt.Fprintf(s.ErrOut, "west %s\n", strings.Join(cmd.Args, " "))
+	}
 	err = start(cmd, cmd.West, cmd.Args, s)
 	// Even a failed build has usually configured the directory.
 	if recErr := recordContainer(buildDir); err == nil {
@@ -106,8 +116,13 @@ func Shell(appDir string, args []string, s Streams) error {
 		shell = "/bin/sh"
 	}
 	cmd.Env = envvar.Set(cmd.Env, "WINDLOCK_PROJECT", appDir)
-	fmt.Fprintf(s.ErrOut, "windlock shell for %s; exit to leave. Avoid west zephyr-export, sdk, init, and update here: they write outside the toolchain root or move the workspace off %s.\n",
-		appDir, lockfile.Filename)
+	if st := ui.For(s.ErrOut); st.Enabled() {
+		fmt.Fprintf(s.ErrOut, "%s %s %s\n", st.Cyan("▸"), st.Bold("windlock shell"), st.Dim(appDir))
+		fmt.Fprintf(s.ErrOut, "  %s\n", st.Dim("Type exit to leave. Avoid west zephyr-export, sdk, init, and update here."))
+	} else {
+		fmt.Fprintf(s.ErrOut, "windlock shell for %s; exit to leave. Avoid west zephyr-export, sdk, init, and update here: they write outside the toolchain root or move the workspace off %s.\n",
+			appDir, lockfile.Filename)
+	}
 	return start(cmd, shell, args, s)
 }
 

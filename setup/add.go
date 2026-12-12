@@ -39,18 +39,24 @@ func ZephyrAdd(appDir, revision string, log io.Writer) error {
 			return fmt.Errorf("zephyr %s is already in the lockfile", name)
 		}
 	}
-	fmt.Fprintf(log, "resolving %s\n", ref)
-	commit, err := lookupCommit(zephyrURL, ref)
+	var commit string
+	err = runStep(log, fmt.Sprintf("resolving zephyr %s", ref), func(func(string)) (string, error) {
+		var rerr error
+		commit, rerr = lookupCommit(zephyrURL, ref)
+		if rerr != nil {
+			return "", rerr
+		}
+		return fmt.Sprintf("resolved zephyr %s (%s)", ref, shortCommit(commit)), nil
+	})
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "zephyr commit %s\n", commit)
 	for _, entry := range lock.Zephyr {
 		if entry.Commit == commit {
 			return fmt.Errorf("%s resolved to the existing commit %s", ref, commit)
 		}
 	}
-	fmt.Fprintf(log, "reusing build tools %s\n", h.hostBin)
+	fmt.Fprintf(childLog(log), "reusing build tools %s\n", h.hostBin)
 	spec := entrySpec{
 		name: name, url: zephyrURL, revision: ref, commit: commit,
 		checkTree:     func(zephyrDir string) error { return floorsMatch(zephyrDir, h.root, lock, h.triple) },

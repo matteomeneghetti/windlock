@@ -11,6 +11,7 @@ import (
 
 	"github.com/matteomeneghetti/windlock/internal/rootlock"
 	"github.com/matteomeneghetti/windlock/lockfile"
+	"github.com/matteomeneghetti/windlock/tools"
 )
 
 func TestReadSDKVersion(t *testing.T) {
@@ -58,7 +59,7 @@ func TestLoadConfigCreatesDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(cfg.Zephyr, []string{zephyrRevision}) || len(cfg.Targets) != 0 || prev.West != "" {
+	if !reflect.DeepEqual(cfg.Zephyr, []string{tools.DefaultZephyr}) || len(cfg.Targets) != 0 || prev.West != "" {
 		t.Fatalf("config %+v west %q", cfg, prev.West)
 	}
 	onDisk, err := lockfile.ReadConfigFile(filepath.Join(app, lockfile.ConfigFilename))

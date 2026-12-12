@@ -8,11 +8,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/matteomeneghetti/windlock/container"
 	"github.com/matteomeneghetti/windlock/internal/linuxbin"
 	"github.com/matteomeneghetti/windlock/internal/rootlock"
 	"github.com/matteomeneghetti/windlock/internal/tty"
+	"github.com/matteomeneghetti/windlock/internal/ui"
 	"github.com/matteomeneghetti/windlock/invoke"
 	"github.com/matteomeneghetti/windlock/lockfile"
 	"github.com/matteomeneghetti/windlock/setup"
@@ -131,10 +133,15 @@ func runInContainer(project string, args []string, opts containerOpts, s streams
 		Windows:        runtime.GOOS == "windows",
 		HostNetwork:    opts.hostNetwork,
 	}
-	if term := os.Getenv("TERM"); term != "" {
-		spec.Env = append(spec.Env, "TERM="+term)
+	for _, key := range []string{"TERM", "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "CI"} {
+		if v := os.Getenv(key); v != "" {
+			spec.Env = append(spec.Env, key+"="+v)
+		}
 	}
-	if err := ensureVolume(engine, spec.Image, spec.Platform, spec.Volume, spec.UID, spec.GID); err != nil {
+	sp := ui.StartSpinnerDelayed(s.errOut, "preparing container environment", 150*time.Millisecond)
+	err = ensureVolume(engine, spec.Image, spec.Platform, spec.Volume, spec.UID, spec.GID)
+	sp.Clear()
+	if err != nil {
 		if down := container.CheckRunning(engine); down != nil {
 			return down
 		}
@@ -142,7 +149,7 @@ func runInContainer(project string, args []string, opts containerOpts, s streams
 	}
 	if installs {
 		if info, err := container.GetInfo(engine); err == nil && info.SizeWarning() != "" {
-			fmt.Fprintf(s.errOut, "windlock: warning: %s\n", info.SizeWarning())
+			fmt.Fprintln(s.errOut, ui.For(s.errOut).Warning(info.SizeWarning()))
 		}
 	}
 	cmd := container.Command(spec)

@@ -53,8 +53,14 @@ func pythonPins(h hostEnv, w workspace, appDir string, spec entrySpec, westVersi
 		}
 		return "", nil, fmt.Errorf("zephyr %s: the Python requirement files changed since the lockfile was written; rerun windlock init", spec.name)
 	}
-	fmt.Fprintf(h.log, "%s: resolving Python packages\n", spec.name)
-	pins, err = resolvePins(h, w, files, westVersion)
+	err = runStep(h.log, fmt.Sprintf("resolving %s Python packages", spec.name), func(func(string)) (string, error) {
+		var rerr error
+		pins, rerr = resolvePins(h, w, files, westVersion)
+		if rerr != nil {
+			return "", rerr
+		}
+		return fmt.Sprintf("resolved %d Python packages", len(pins)), nil
+	})
 	return inputs, pins, err
 }
 
@@ -198,18 +204,23 @@ func syncPins(h hostEnv, w workspace, pins []string) error {
 	}
 	defer os.Remove(file)
 	python := filepath.Join(w.venv, "bin", "python")
-	fmt.Fprintf(h.log, "uv pip sync (%d packages)\n", len(pins))
-	if _, err := h.uvRun(w, "pip", "sync", "--python", python, file); err != nil {
-		return fmt.Errorf("uv pip sync: %w", err)
-	}
-	if _, err := h.uvRun(w, "pip", "check", "--python", python); err != nil {
-		return fmt.Errorf("uv pip check: %w", err)
-	}
-	frozen, err := runStdout(io.Discard, w.dir, uvEnv(h.env(w), h.root), h.uv(), "pip", "freeze", "--python", python)
-	if err != nil {
-		return fmt.Errorf("uv pip freeze: %w", err)
-	}
-	return checkFrozen(frozen, pins)
+	return runSimpleStep(h.log,
+		fmt.Sprintf("syncing %d Python packages", len(pins)),
+		fmt.Sprintf("synced %d Python packages", len(pins)),
+		func() error {
+			if _, err := h.uvRun(w, "pip", "sync", "--python", python, file); err != nil {
+				return fmt.Errorf("uv pip sync: %w", err)
+			}
+			if _, err := h.uvRun(w, "pip", "check", "--python", python); err != nil {
+				return fmt.Errorf("uv pip check: %w", err)
+			}
+			frozen, err := runStdout(io.Discard, w.dir, uvEnv(h.env(w), h.root), h.uv(), "pip", "freeze", "--python", python)
+			if err != nil {
+				return fmt.Errorf("uv pip freeze: %w", err)
+			}
+			return checkFrozen(frozen, pins)
+		},
+	)
 }
 
 // seedPackages come with every venv, and uv pip sync keeps them.

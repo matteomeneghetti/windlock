@@ -10,7 +10,7 @@ import (
 
 func ensureWestWorkspace(h hostEnv, ws string, spec entrySpec, westBin string) error {
 	if head, err := revParse(filepath.Join(ws, "zephyr")); err == nil && head == spec.commit {
-		fmt.Fprintf(h.log, "workspace %s\n", ws)
+		statusNote(h.log, fmt.Sprintf("zephyr %s workspace ready (%s)", spec.name, shortCommit(spec.commit)))
 		return nil
 	}
 	if _, err := os.Stat(ws); err == nil {
@@ -21,9 +21,14 @@ func ensureWestWorkspace(h hostEnv, ws string, spec entrySpec, westBin string) e
 	if err := os.MkdirAll(filepath.Dir(ws), 0o755); err != nil {
 		return err
 	}
-	fmt.Fprintf(h.log, "west init %s\n", ws)
-	err := runStreaming(h.log, "", childEnv(h.hostBin, "", h.root, ""), westBin,
-		"init", "-m", spec.url, "--mr", spec.revision, ws)
+	err := runSimpleStep(h.log,
+		fmt.Sprintf("initializing zephyr %s workspace", spec.name),
+		fmt.Sprintf("initialized zephyr %s workspace", spec.name),
+		func() error {
+			return runStreaming(h.log, "", childEnv(h.hostBin, "", h.root, ""), westBin,
+				"init", "-m", spec.url, "--mr", spec.revision, ws)
+		},
+	)
 	if err != nil {
 		_ = os.RemoveAll(ws)
 		return fmt.Errorf("west init: %w", err)

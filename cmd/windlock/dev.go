@@ -11,6 +11,7 @@ import (
 	"github.com/matteomeneghetti/windlock/container"
 	"github.com/matteomeneghetti/windlock/editor"
 	"github.com/matteomeneghetti/windlock/internal/tty"
+	"github.com/matteomeneghetti/windlock/internal/ui"
 	"github.com/matteomeneghetti/windlock/invoke"
 )
 
@@ -81,15 +82,16 @@ func devSetup(wd, name, target string, s streams) error {
 	if err != nil {
 		return err
 	}
+	st := ui.For(s.errOut)
 	if res.Changed {
-		fmt.Fprintf(s.errOut, "wrote %s: clangd now runs through windlock dev clangd\n", res.Path)
+		fmt.Fprintln(s.errOut, st.InfoLine(fmt.Sprintf("wrote %s: clangd now runs through windlock dev clangd", res.Path)))
 	} else {
-		fmt.Fprintf(s.errOut, "%s is already set up\n", res.Path)
+		fmt.Fprintln(s.errOut, st.InfoLine(fmt.Sprintf("%s is already set up", res.Path)))
 	}
 	if !portable {
-		fmt.Fprintf(s.errOut, "windlock: warning: windlock is not on PATH, so %s names %s; it only works on this machine\n", res.Path, command)
+		fmt.Fprintln(s.errOut, st.Warning(fmt.Sprintf("windlock is not on PATH, so %s names %s; it only works on this machine", res.Path, command)))
 	}
-	fmt.Fprintln(s.errOut, "Run windlock build first, so clangd has compile commands, and restart clangd after windlock sync.")
+	fmt.Fprintln(s.errOut, st.Dim("Run windlock build first, so clangd has compile commands, and restart clangd after windlock sync."))
 	return nil
 }
 

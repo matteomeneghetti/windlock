@@ -15,6 +15,7 @@ import (
 	"github.com/matteomeneghetti/windlock/container"
 	"github.com/matteomeneghetti/windlock/flash"
 	"github.com/matteomeneghetti/windlock/host"
+	"github.com/matteomeneghetti/windlock/internal/ui"
 	"github.com/matteomeneghetti/windlock/invoke"
 	"github.com/matteomeneghetti/windlock/lockfile"
 	"github.com/matteomeneghetti/windlock/setup"
@@ -86,19 +87,51 @@ func prepareHostFlash(project string, s streams) (hostFlash, error) {
 	defer release()
 	// Only show the install log when it installed something or failed.
 	var log bytes.Buffer
+	var sp *ui.Spinner
+	if !s.verbose {
+		sp = ui.StartSpinnerDelayed(s.errOut, "preparing host flash tools", 150*time.Millisecond)
+	}
 	bin, err := installFlash(set, &log)
-	if err != nil || bytes.Contains(log.Bytes(), []byte(": installing")) || s.verbose {
-		s.errOut.Write(log.Bytes())
-	}
-	if err != nil {
+	installedTools := bytes.Contains(log.Bytes(), []byte(": installing"))
+	switch {
+	case err != nil:
+		if sp != nil {
+			sp.Fail("installing host flash tools")
+		}
+		_, _ = s.errOut.Write(log.Bytes())
 		return hostFlash{}, err
+	case installedTools && sp != nil && sp.Active():
+		sp.Done("installed host flash tools")
+	default:
+		if sp != nil {
+			sp.Clear()
+		}
+		if installedTools || s.verbose {
+			_, _ = s.errOut.Write(log.Bytes())
+		}
 	}
+	flashOut := setup.NewOutput(s.errOut, root, "flash", s.verbose)
+	defer flashOut.Close()
 	ws, err := flash.Ensure(root, entry, flash.Steps{
-		CopyZephyr: func(dst string) error { return copyZephyr(project, entry, dst) },
-		SyncVenv: func(venv string, pins []string) error {
-			return syncVenv(bin, root, venv, pins, s.errOut)
+		CopyZephyr: func(dst string) error {
+			var csp *ui.Spinner
+			if !s.verbose {
+				csp = ui.StartSpinnerDelayed(s.errOut, "copying zephyr scripts for host flash", 150*time.Millisecond)
+			}
+			err := copyZephyr(project, entry, dst)
+			if csp != nil {
+				if err != nil {
+					csp.Fail("copying zephyr scripts for host flash")
+				} else {
+					csp.Done("copied zephyr scripts for host flash")
+				}
+			}
+			return err
 		},
-	}, s.errOut)
+		SyncVenv: func(venv string, pins []string) error {
+			return syncVenv(bin, root, venv, pins, flashOut)
+		},
+	}, flashOut)
 	if err != nil {
 		return hostFlash{}, err
 	}

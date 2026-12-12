@@ -72,13 +72,22 @@ func prepareEntry(h hostEnv, appDir string, spec entrySpec, westSpec string, boa
 	if spec.commit != "" && commit != spec.commit {
 		return lockfile.Zephyr{}, "", fmt.Errorf("zephyr %s commit is %s, want %s", spec.name, commit, spec.commit)
 	}
-	fmt.Fprintf(h.log, "%s: zephyr commit %s\n", spec.name, commit)
+	fmt.Fprintf(childLog(h.log), "%s: zephyr commit %s\n", spec.name, commit)
 	sdk, err := readSDKVersion(zephyrDir)
 	if err != nil {
 		return lockfile.Zephyr{}, "", err
 	}
 	// The freeze comes before the toolchains because module board roots come from it.
-	freeze, projects, err := freezeManifest(h, w)
+	var freeze string
+	var projects []lockfile.Project
+	err = runStep(h.log, fmt.Sprintf("freezing zephyr %s manifest", spec.name), func(func(string)) (string, error) {
+		var ferr error
+		freeze, projects, ferr = freezeManifest(h, w)
+		if ferr != nil {
+			return "", ferr
+		}
+		return fmt.Sprintf("froze zephyr %s manifest (%d projects)", spec.name, len(projects)), nil
+	})
 	if err != nil {
 		return lockfile.Zephyr{}, "", err
 	}
@@ -86,7 +95,7 @@ func prepareEntry(h hostEnv, appDir string, spec entrySpec, westSpec string, boa
 	if err != nil {
 		return lockfile.Zephyr{}, "", err
 	}
-	fmt.Fprintf(h.log, "%s: SDK_VERSION %s, toolchains %v\n", spec.name, sdk, toolchains)
+	fmt.Fprintf(childLog(h.log), "%s: SDK_VERSION %s, toolchains %v\n", spec.name, sdk, toolchains)
 	if err := installSDK(h, w, sdk, toolchains); err != nil {
 		return lockfile.Zephyr{}, "", err
 	}
@@ -115,16 +124,21 @@ func bootstrapWest(h hostEnv, westSpec string) (string, error) {
 	if err := os.MkdirAll(filepath.Join(h.root, "cache", "pip"), 0o755); err != nil {
 		return "", err
 	}
-	if err := ensureVenv(h.python(), bootstrap, h.root, h.log); err != nil {
-		return "", err
-	}
 	west := filepath.Join(bootstrap, "bin", "west")
-	if want, ok := strings.CutPrefix(westSpec, "west=="); ok {
-		if got, err := readWestVersion(west, childEnv(h.hostBin, bootstrap, h.root, "")); err == nil && got == want {
-			return west, nil
+	if _, err := os.Stat(filepath.Join(bootstrap, "bin", "python")); err == nil {
+		if want, ok := strings.CutPrefix(westSpec, "west=="); ok {
+			if got, err := readWestVersion(west, childEnv(h.hostBin, bootstrap, h.root, "")); err == nil && got == want {
+				return west, nil
+			}
 		}
 	}
-	if err := pipInstall(bootstrap, h.root, westSpec, h.log); err != nil {
+	err := runSimpleStep(h.log, "bootstrapping west", "bootstrapped west", func() error {
+		if err := ensureVenv(h.python(), bootstrap, h.root, h.log); err != nil {
+			return err
+		}
+		return pipInstall(bootstrap, h.root, westSpec, h.log)
+	})
+	if err != nil {
 		return "", err
 	}
 	return west, nil
@@ -143,22 +157,36 @@ func ensureWorkspace(h hostEnv, appDir string, spec entrySpec, bootWest string) 
 }
 
 func setupPython(h hostEnv, w workspace, appDir string, spec entrySpec, westSpec string) (westVersion, inputs string, pins []string, err error) {
-	if err := ensureVenv(h.python(), w.venv, h.root, h.log); err != nil {
-		return "", "", nil, err
-	}
-	fmt.Fprintf(h.log, "uv pip install %s\n", westSpec)
-	if _, err := h.uvRun(w, "pip", "install", "--python", filepath.Join(w.venv, "bin", "python"), westSpec); err != nil {
-		return "", "", nil, fmt.Errorf("uv pip install %s: %w", westSpec, err)
-	}
 	env := h.env(w)
-	westVersion, err = readWestVersion(w.west, env)
+	err = runStep(h.log, fmt.Sprintf("preparing zephyr %s Python environment", spec.name), func(func(string)) (string, error) {
+		if err := ensureVenv(h.python(), w.venv, h.root, h.log); err != nil {
+			return "", err
+		}
+		if _, err := h.uvRun(w, "pip", "install", "--python", filepath.Join(w.venv, "bin", "python"), westSpec); err != nil {
+			return "", fmt.Errorf("uv pip install %s: %w", westSpec, err)
+		}
+		var rerr error
+		westVersion, rerr = readWestVersion(w.west, env)
+		if rerr != nil {
+			return "", rerr
+		}
+		return fmt.Sprintf("prepared zephyr %s Python environment (west %s)", spec.name, westVersion), nil
+	})
 	if err != nil {
 		return "", "", nil, err
 	}
-	fmt.Fprintf(h.log, "%s: west %s\n", spec.name, westVersion)
-	fmt.Fprintf(h.log, "%s: west update\n", spec.name)
-	if err := runStreaming(h.log, w.dir, env, w.west, "update"); err != nil {
-		return "", "", nil, fmt.Errorf("west update: %w", err)
+	err = runSimpleStep(h.log,
+		fmt.Sprintf("updating zephyr %s modules", spec.name),
+		fmt.Sprintf("updated zephyr %s modules", spec.name),
+		func() error {
+			if err := runStreaming(h.log, w.dir, env, w.west, "update"); err != nil {
+				return fmt.Errorf("west update: %w", err)
+			}
+			return nil
+		},
+	)
+	if err != nil {
+		return "", "", nil, err
 	}
 	inputs, pins, err = pythonPins(h, w, appDir, spec, westVersion)
 	if err != nil {
@@ -216,12 +244,27 @@ var fetchSums = fetchReleaseSums
 func fetchReleaseSums(versions []string, log io.Writer) (map[string]string, error) {
 	out := map[string]string{}
 	for _, version := range versions {
-		fmt.Fprintf(log, "reading sha256.sum for SDK %s\n", version)
-		text, err := tools.FetchText(sdkReleaseURL(version, "sha256.sum"), 2<<20)
+		var text string
+		err := runSimpleStep(log,
+			fmt.Sprintf("fetching SDK %s checksums", version),
+			fmt.Sprintf("fetched SDK %s checksums", version),
+			func() error {
+				var ferr error
+				text, ferr = tools.FetchText(sdkReleaseURL(version, "sha256.sum"), 2<<20)
+				return ferr
+			},
+		)
 		if err != nil {
 			return nil, err
 		}
 		out[version] = text
 	}
 	return out, nil
+}
+
+func shortCommit(commit string) string {
+	if len(commit) > 8 {
+		return commit[:8]
+	}
+	return commit
 }

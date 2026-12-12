@@ -12,11 +12,7 @@ import (
 	"github.com/matteomeneghetti/windlock/tools"
 )
 
-const (
-	zephyrURL      = "https://github.com/zephyrproject-rtos/zephyr"
-	zephyrRevision = "v4.4.2"
-	westFloor      = "west>=0.14.0"
-)
+const zephyrURL = "https://github.com/zephyrproject-rtos/zephyr"
 
 // Init installs everything windlock.yml (or west.yml) names and writes
 // windlock.lock.yml, creating windlock.yml with revision when it is missing.
@@ -46,8 +42,7 @@ func Init(appDir, revision string, log io.Writer) error {
 	if len(pins.build[triple]) == 0 {
 		return fmt.Errorf("windlock has no build tools for %s", triple)
 	}
-	fmt.Fprintf(log, "installing build tools\n")
-	bin, err := tools.Install(tools.Set{Tools: fromLockTools(pins.build[triple]), Sources: fromLockTools(pins.sources)}, log)
+	bin, err := installBuildTools(tools.Set{Tools: fromLockTools(pins.build[triple]), Sources: fromLockTools(pins.sources)}, log)
 	if err != nil {
 		return err
 	}
@@ -55,10 +50,10 @@ func Init(appDir, revision string, log io.Writer) error {
 	if err := tools.CheckPython312(h.python()); err != nil {
 		return err
 	}
-	westSpec := westFloor
+	westSpec := tools.WestFloor
 	if prev.West != "" {
 		westSpec = "west==" + prev.West
-		fmt.Fprintf(log, "%s pins west %s\n", lockfile.Filename, prev.West)
+		fmt.Fprintf(childLog(log), "%s pins west %s\n", lockfile.Filename, prev.West)
 	}
 	specs, err := configSpecs(appDir, cfg, log)
 	if err != nil {
@@ -92,7 +87,7 @@ func Init(appDir, revision string, log io.Writer) error {
 	if err := lockfile.WriteFile(path, lock); err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "wrote %s\n", path)
+	statusNote(log, "wrote "+lockfile.Filename)
 	return nil
 }
 
@@ -116,7 +111,7 @@ func loadConfig(appDir, revision string, log io.Writer) (lockfile.Config, lockfi
 		return lockfile.Config{}, lockfile.Lockfile{}, fmt.Errorf("--zephyr does not apply to a west.yml project: west.yml names the Zephyr revision")
 	}
 	if !explicit {
-		revision = zephyrRevision
+		revision = tools.DefaultZephyr
 	}
 	cfg, err := lockfile.ReadConfigFile(cfgPath)
 	if explicit && err == nil {
@@ -134,7 +129,7 @@ func loadConfig(appDir, revision string, log io.Writer) (lockfile.Config, lockfi
 		if err := lockfile.WriteConfigFile(cfgPath, cfg); err != nil {
 			return lockfile.Config{}, lockfile.Lockfile{}, err
 		}
-		fmt.Fprintf(log, "wrote %s\n", cfgPath)
+		statusNote(log, "wrote "+lockfile.ConfigFilename)
 	}
 	if manifest && len(cfg.Zephyr) > 0 {
 		return lockfile.Config{}, lockfile.Lockfile{}, fmt.Errorf("%s lists zephyr revisions, but west.yml is the manifest and names the revision; remove zephyr from %s", lockfile.ConfigFilename, cfgPath)
@@ -159,7 +154,7 @@ func configSpecs(appDir string, cfg lockfile.Config, log io.Writer) ([]entrySpec
 		if err != nil {
 			return nil, err
 		}
-		fmt.Fprintf(log, "manifest west.yml: zephyr %s\n", revision)
+		statusNote(log, fmt.Sprintf("manifest west.yml: zephyr %s", revision))
 		return []entrySpec{{name: name, url: repo, revision: revision, manifest: true}}, nil
 	}
 	var specs []entrySpec
@@ -174,8 +169,15 @@ func configSpecs(appDir string, cfg lockfile.Config, log io.Writer) ([]entrySpec
 			return nil, fmt.Errorf("%s lists zephyr %s twice", lockfile.ConfigFilename, name)
 		}
 		names[name] = true
-		fmt.Fprintf(log, "resolving %s\n", ref)
-		commit, err := lookupCommit(zephyrURL, ref)
+		var commit string
+		err = runStep(log, fmt.Sprintf("resolving zephyr %s", ref), func(func(string)) (string, error) {
+			var rerr error
+			commit, rerr = lookupCommit(zephyrURL, ref)
+			if rerr != nil {
+				return "", rerr
+			}
+			return fmt.Sprintf("resolved zephyr %s (%s)", ref, shortCommit(commit)), nil
+		})
 		if err != nil {
 			return nil, err
 		}

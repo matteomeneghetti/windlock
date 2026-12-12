@@ -2,11 +2,13 @@ package setup
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -146,5 +148,86 @@ func TestOutputCloseIdempotent(t *testing.T) {
 	}
 	if err := o.Close(); err != nil {
 		t.Fatalf("second Close: %v", err)
+	}
+}
+
+type fakeTTY struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (f *fakeTTY) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.buf.Write(p)
+}
+
+func (f *fakeTTY) String() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.buf.String()
+}
+
+func (f *fakeTTY) IsTTY() bool { return true }
+
+func TestRunStepInteractiveAndVerbose(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("CI", "")
+
+	root := t.TempDir()
+	ttyOut := &fakeTTY{}
+	o := NewOutput(ttyOut, root, "init", false)
+	defer o.Close()
+
+	err := runStep(o, "installing build tools", func(update func(string)) (string, error) {
+		update("installing build tools (cmake)")
+		return "installed build tools (cmake)", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ttyOut.String()
+	for _, want := range []string{"installing build tools", "(cmake)", "✓", "installed build tools (cmake)"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("interactive step output lacks %q:\n%q", want, got)
+		}
+	}
+
+	failErr := runSimpleStep(o, "failing step", "done", func() error { return errors.New("boom") })
+	if failErr == nil {
+		t.Fatal("expected error")
+	}
+	if !strings.Contains(ttyOut.String(), "✗") {
+		t.Fatalf("failed step lacks ✗:\n%q", ttyOut.String())
+	}
+
+	// Verbose mode should never emit spinner cursor control sequences.
+	vTTY := &fakeTTY{}
+	vo := NewOutput(vTTY, t.TempDir(), "init", true)
+	defer vo.Close()
+	if err := runSimpleStep(vo, "updating modules", "updated modules", func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(vTTY.String(), "\x1b[2K") {
+		t.Fatalf("verbose mode emitted spinner clear sequence: %q", vTTY.String())
+	}
+}
+
+func TestToolProgressWriterUpdatesLines(t *testing.T) {
+	var dst bytes.Buffer
+	var lines []string
+	w := &toolProgressWriter{
+		dst:    &dst,
+		onLine: func(line string) { lines = append(lines, line) },
+	}
+	_, _ = w.Write([]byte("cmake: checking "))
+	_, _ = w.Write([]byte("cache\ncmake: installing\n"))
+	w.flush()
+	if dst.String() != "cmake: checking cache\ncmake: installing\n" {
+		t.Fatalf("dst = %q", dst.String())
+	}
+	if len(lines) != 2 || lines[0] != "cmake: checking cache" || lines[1] != "cmake: installing" {
+		t.Fatalf("lines = %q", lines)
 	}
 }

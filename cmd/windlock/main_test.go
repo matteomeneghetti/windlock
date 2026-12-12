@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/matteomeneghetti/windlock/doctor"
 	"github.com/matteomeneghetti/windlock/host"
 	"github.com/matteomeneghetti/windlock/invoke"
 	"github.com/matteomeneghetti/windlock/lockfile"
@@ -214,5 +215,65 @@ func TestCLIDoctorRunsOnTheHost(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"doctor"}, nil, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "runs on the host") {
 		t.Fatalf("exit %d stderr %q", code, stderr.String())
+	}
+}
+
+type ttyBuf struct{ bytes.Buffer }
+
+func (*ttyBuf) IsTTY() bool { return true }
+
+func TestWriteDoctorTTYFormatting(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("TERM", "xterm-256color")
+
+	results := []doctor.Result{
+		{Status: doctor.OK, Name: "engine", Detail: "docker"},
+		{Status: doctor.Warn, Name: "disk", Detail: "10 GiB free", Fix: "free up space"},
+		{Status: doctor.Fail, Name: "running", Detail: "not responding", Fix: "colima start"},
+		{Status: doctor.Skip, Name: "project", Detail: "engine down"},
+	}
+
+	var ttyOut ttyBuf
+	writeDoctor(&ttyOut, results)
+	got := ttyOut.String()
+	for _, want := range []string{"✓", "!", "✗", "-", "→", "free up space", "colima start", "1 issue found, 1 warning"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("doctor tty output lacks %q:\n%s", want, got)
+		}
+	}
+
+	var okOut ttyBuf
+	writeDoctor(&okOut, []doctor.Result{{Status: doctor.OK, Name: "engine", Detail: "docker"}})
+	if !strings.Contains(okOut.String(), "all checks passed") {
+		t.Fatalf("doctor ok summary missing:\n%s", okOut.String())
+	}
+
+	var plainOut bytes.Buffer
+	writeDoctor(&plainOut, results)
+	if strings.Contains(plainOut.String(), "\x1b[") {
+		t.Fatalf("plain doctor contained ANSI escapes:\n%q", plainOut.String())
+	}
+	if !strings.Contains(plainOut.String(), "fail  running   not responding; colima start") {
+		t.Fatalf("plain doctor format changed:\n%q", plainOut.String())
+	}
+}
+
+func TestUsageTTYVsPlain(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("TERM", "xterm-256color")
+
+	var plain bytes.Buffer
+	usage(&plain)
+	if strings.Contains(plain.String(), "\x1b[") {
+		t.Fatalf("plain usage contained ANSI escapes:\n%q", plain.String())
+	}
+	if !strings.Contains(plain.String(), "usage: windlock") {
+		t.Fatalf("plain usage missing header:\n%q", plain.String())
+	}
+
+	var styled ttyBuf
+	usage(&styled)
+	if !strings.Contains(styled.String(), "\x1b[") || !strings.Contains(styled.String(), "usage:") {
+		t.Fatalf("tty usage missing ANSI styling:\n%q", styled.String())
 	}
 }

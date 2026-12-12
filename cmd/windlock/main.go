@@ -11,6 +11,7 @@ import (
 
 	"github.com/matteomeneghetti/windlock/container"
 	"github.com/matteomeneghetti/windlock/host"
+	"github.com/matteomeneghetti/windlock/internal/ui"
 	"github.com/matteomeneghetti/windlock/invoke"
 	"github.com/matteomeneghetti/windlock/lockfile"
 	"github.com/matteomeneghetti/windlock/setup"
@@ -99,8 +100,9 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		return 0
 	}
 	cmd, ok := commands[args[0]]
+	errStyle := ui.For(errOut)
 	if !ok {
-		fmt.Fprintf(errOut, "windlock: unknown command %q\n", args[0])
+		fmt.Fprintln(errOut, errStyle.Error(fmt.Sprintf("unknown command %q", args[0])))
 		usage(errOut)
 		return 1
 	}
@@ -114,13 +116,13 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		return 0
 	case errors.As(err, &exit):
 		if _, bare := err.(*invoke.ExitError); !bare {
-			fmt.Fprintf(errOut, "windlock: %v\n", err)
+			fmt.Fprintln(errOut, errStyle.Error(err.Error()))
 		}
 		return exit.Code
 	case errors.Is(err, errUsage):
 		usage(errOut)
 	default:
-		fmt.Fprintf(errOut, "windlock: %v\n", err)
+		fmt.Fprintln(errOut, errStyle.Error(err.Error()))
 	}
 	return 1
 }
@@ -204,7 +206,7 @@ func cmdNew(args []string, s streams) error {
 	fs := newFlags("new", s)
 	name := fs.String("name", "", "application and first target name (default: the directory name)")
 	board := fs.String("board", "", "upstream board to install for and add as the default target")
-	revision := fs.String("zephyr", "", "first Zephyr tag or branch (default v4.4.2)")
+	revision := fs.String("zephyr", "", "first Zephyr tag or branch (default "+tools.DefaultZephyr+")")
 	if err := fs.Parse(flagArgs); err != nil || fs.NArg() != 0 {
 		return errUsage
 	}
@@ -350,51 +352,59 @@ func optionalPath(args []string) (string, error) {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintf(w, `usage: windlock [-v] <command> [arguments]
+	st := ui.For(w)
+	const col = 15
+	row := func(cmd, desc string) {
+		fmt.Fprintf(w, "  %s  %s\n", ui.PadRight(st.Cyan(cmd), len(cmd), col), desc)
+	}
+	rowArgs := func(cmd, args, desc string) {
+		styled := st.Cyan(cmd) + " " + st.Dim(args)
+		fmt.Fprintf(w, "  %s  %s\n", ui.PadRight(styled, len(cmd)+1+len(args), col), desc)
+	}
+	wide := func(cmd, args, desc string) {
+		fmt.Fprintf(w, "  %s %s\n", st.Cyan(cmd), st.Dim(args))
+		fmt.Fprintf(w, "  %s  %s\n", strings.Repeat(" ", col), desc)
+	}
+	section := func(title string) {
+		fmt.Fprintf(w, "\n%s\n", st.Bold(title))
+	}
 
-Reproducible Zephyr builds from one lockfile. Run commands in the project root.
+	fmt.Fprintf(w, "%s %s %s\n\n", st.Bold("usage:"), st.BoldCyan("windlock"), st.Dim("[-v] <command> [arguments]"))
+	fmt.Fprintf(w, "%s %s\n", st.Bold("Reproducible Zephyr builds from one lockfile."), st.Dim("Run commands in the project root."))
 
-Project:
-  new <dir> [--name <app>] [--board <board>] [--zephyr <rev>]
-                 create a project; --board also installs it and adds a target
-  init [--zephyr <rev>]
-                 install what %[1]s names and write the lockfile
-  sync           install what the lockfile names and check it matches
+	section("Project:")
+	wide("new", "<dir> [--name <app>] [--board <board>] [--zephyr <rev>]", "create a project; --board also installs it and adds a target")
+	wide("init", "[--zephyr <rev>]", fmt.Sprintf("install what %s names and write the lockfile", lockfile.ConfigFilename))
+	row("sync", "install what the lockfile names and check it matches")
 
-Build and run:
-  build [name] [west options] [-- cmake args]
-                 build a target in the container
-  flash [name] [--no-build] [-r <runner>] [-- west options]
-                 build, then flash from this machine
-  debug [name] [--no-build] [-r <runner>] [-- west options]
-                 build, then debug from this machine
-  attach [name] [-r <runner>] [-- west options]
-                 attach gdb to the running target
-  west <args>    run any other west command
-  shell [args]   open a shell in the build environment
-  doctor         check this machine and project, and say how to fix problems
+	section("Build and run:")
+	wide("build", "[name] [west options] [-- cmake args]", "build a target in the container")
+	wide("flash", "[name] [--no-build] [-r <runner>] [-- west options]", "build, then flash from this machine")
+	wide("debug", "[name] [--no-build] [-r <runner>] [-- west options]", "build, then debug from this machine")
+	wide("attach", "[name] [-r <runner>] [-- west options]", "attach gdb to the running target")
+	rowArgs("west", "<args>", "run any other west command")
+	rowArgs("shell", "[args]", "open a shell in the build environment")
+	row("doctor", "check this machine and project, and say how to fix problems")
 
-Editor:
-  dev setup vscode|zed [--target <name>]
-                 point the editor's clangd at the build environment
+	section("Editor:")
+	wide("dev setup", "vscode|zed [--target <name>]", "point the editor's clangd at the build environment")
 
-Manage:
-  target add <name> --board <board> --source <dir> [--default]
-                 [--sysbuild|--no-sysbuild]
-  target remove|default <name>
-  target list
-  zephyr add|remove|default <rev>
-  zephyr list
+	section("Manage:")
+	fmt.Fprintf(w, "  %s %s\n", st.Cyan("target add"), st.Dim("<name> --board <board> --source <dir> [--default]"))
+	fmt.Fprintf(w, "  %s  %s\n", strings.Repeat(" ", col), st.Dim("[--sysbuild|--no-sysbuild]"))
+	fmt.Fprintf(w, "  %s %s\n", st.Cyan("target remove|default"), st.Dim("<name>"))
+	fmt.Fprintf(w, "  %s\n", st.Cyan("target list"))
+	fmt.Fprintf(w, "  %s %s\n", st.Cyan("zephyr add|remove|default"), st.Dim("<rev>"))
+	fmt.Fprintf(w, "  %s\n", st.Cyan("zephyr list"))
 
-Options:
-  -v, --verbose  show tool output as it runs (default: logs/ in the root)
-  -h, --help     show this help
-  --version      show the version
+	section("Options:")
+	row("-v, --verbose", "show tool output as it runs (default: logs/ in the root)")
+	row("-h, --help", "show this help")
+	row("--version", "show the version")
 
-Environment:
-  %-15[3]s toolchain root (default ~/.local/share/windlock)
-  %-15[4]s container CLI: docker, podman or nerdctl (default: first found)
+	section("Environment:")
+	row(tools.RootEnv, "toolchain root (default ~/.local/share/windlock)")
+	row(container.EngineEnv, "container CLI: docker, podman or nerdctl (default: first found)")
 
-Commit %[1]s and %[2]s; don't edit them by hand.
-`, lockfile.ConfigFilename, lockfile.Filename, tools.RootEnv, container.EngineEnv)
+	fmt.Fprintf(w, "\n%s\n", st.Dim(fmt.Sprintf("Commit %s and %s; don't edit them by hand.", lockfile.ConfigFilename, lockfile.Filename)))
 }

@@ -288,3 +288,47 @@ func TestDetectSysbuildMarkers(t *testing.T) {
 		t.Fatal("plain app detected as sysbuild")
 	}
 }
+
+func TestListsAlignAndStyleOnTTY(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("TERM", "xterm-256color")
+
+	app := managedProject(t)
+	// Empty target list on TTY gives a helpful hint.
+	emptyOut := &fakeTTY{}
+	if err := TargetList(app, emptyOut, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(emptyOut.String(), "no targets configured") {
+		t.Fatalf("empty tty list = %q", emptyOut.String())
+	}
+
+	on := true
+	if err := TargetAdd(app, "app", "acme_board", "apps/app", TargetOptions{Default: true, Sysbuild: &on}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := TargetAdd(app, "long_sensor", "acme_board", "apps/sensor", TargetOptions{}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	tOut := &fakeTTY{}
+	if err := TargetList(app, tOut, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	got := tOut.String()
+	// "app" is padded to the width of "long_sensor" (11 chars -> 8 spaces after "app").
+	if !strings.Contains(got, "\x1b[1mapp\x1b[0m        ") {
+		t.Fatalf("expected aligned bold default target:\n%q", got)
+	}
+	if !strings.Contains(got, "sysbuild") {
+		t.Fatalf("missing sysbuild tag:\n%q", got)
+	}
+
+	zOut := &fakeTTY{}
+	if err := ZephyrList(app, zOut, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(zOut.String(), "\x1b[1;32m*\x1b[0m") || !strings.Contains(zOut.String(), "sdk 1.0.1") {
+		t.Fatalf("zephyr tty list = %q", zOut.String())
+	}
+}
