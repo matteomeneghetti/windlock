@@ -34,6 +34,12 @@ Warning: the first run takes a few minutes to pull the base image and install Ze
 
 ## Install
 
+### Homebrew (macOS & Linux)
+
+```sh
+brew install matteomeneghetti/tap/windlock
+```
+
 ### Prebuilt binary (macOS & Linux)
 
 ```sh

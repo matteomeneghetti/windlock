@@ -18,6 +18,12 @@ description: Install windlock and build, flash, and sync your first Zephyr proje
 
 ## Install
 
+### Homebrew (macOS & Linux)
+
+```sh
+brew install matteomeneghetti/tap/windlock
+```
+
 ### Prebuilt binary (macOS & Linux)
 
 ```sh
