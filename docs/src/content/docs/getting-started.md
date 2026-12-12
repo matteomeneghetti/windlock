@@ -81,8 +81,8 @@ windlock build
 
 ## Current status and limits
 
-`windlock` is at an early stage. It has been tested on Apple Silicon macOS building, flashing, and debugging an STM32H7 board with OpenOCD and a J-Link; USB DFU hasn't been verified on real hardware yet.
-
 - **Supported hosts:** macOS (`arm64`, `amd64`) and Linux (`arm64`, `amd64`).
 - **Supported target architectures:** `arm`, `riscv`, `x86`, and `arm64`/`aarch64`.
 - **Not yet supported:** Xtensa (most ESP32 chips), `native_sim`, Windows hosts, private git repositories, and manifests that import Zephyr indirectly (such as nRF Connect SDK).
+
+See [Supported Hardware](/windlock/reference/supported-hardware/) for the full matrix of architectures, probes, runners, and host platforms.

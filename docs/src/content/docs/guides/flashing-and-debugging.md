@@ -1,6 +1,6 @@
 ---
 title: Flashing & Debugging
-description: Flash firmware and run GDB sessions against real hardware on your host machine.
+description: Flash firmware and run GDB sessions against target boards from your host machine.
 ---
 
 Because containers on macOS can't access USB debug probes, `windlock` splits build and hardware operations cleanly:

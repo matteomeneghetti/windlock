@@ -29,6 +29,7 @@ export default defineConfig({
 				{
 					label: 'Reference',
 					items: [
+						{ label: 'Supported Hardware', slug: 'reference/supported-hardware' },
 						{ label: 'CLI Commands', slug: 'reference/commands' },
 						{ label: 'Files & Architecture', slug: 'reference/files-and-architecture' },
 					],

@@ -94,16 +94,19 @@ Full guides and reference at **[matteomeneghetti.github.io/windlock](https://mat
 - [Existing Projects & Targets](https://matteomeneghetti.github.io/windlock/guides/existing-projects/) — `west.yml` manifests, custom boards, sysbuild/MCUboot, side-by-side Zephyr versions, CI
 - [Flashing & Debugging](https://matteomeneghetti.github.io/windlock/guides/flashing-and-debugging/) — OpenOCD, J-Link, DFU, `attach`, troubleshooting
 - [Editor Support (clangd)](https://matteomeneghetti.github.io/windlock/guides/editor-support/)
+- [Supported Hardware](https://matteomeneghetti.github.io/windlock/reference/supported-hardware/) — architectures, probes, runners, and host platforms
 - [CLI Commands](https://matteomeneghetti.github.io/windlock/reference/commands/)
 - [Files & Architecture](https://matteomeneghetti.github.io/windlock/reference/files-and-architecture/)
 
-## Status and limitations
+## Supported hardware
 
-`windlock` is early stage. It has been tested on Apple Silicon macOS building, flashing, and debugging an STM32H7 board with OpenOCD and a J-Link; USB DFU hasn't been tested on real hardware yet.
+| Category | Supported | Not yet supported |
+| --- | --- | --- |
+| **Target architectures** | `arm`, `riscv`, `x86`, `arm64` | `xtensa` (ESP32/S2/S3), `native_sim` (`posix`) |
+| **Flashing & debugging** | `openocd` (pinned), `dfu-util` (pinned), `jlink`, `stm32cubeprogrammer`, `pyocd` | `esp32` (`esptool` / `openocd-esp32`) |
+| **Host OS** | macOS (`arm64`, `amd64`), Linux (`arm64`, `amd64`) | Native Windows (use WSL2) |
 
-- **Supported hosts:** macOS (`arm64`, `amd64`) and Linux (`arm64`, `amd64`)
-- **Supported targets:** Arm, RISC-V, x86, and arm64
-- **Not yet supported:** Xtensa (most ESP32 chips), `native_sim`, Windows hosts, private repositories, and manifests that import Zephyr indirectly (such as nRF Connect SDK)
+Other current limits: private git repositories and manifests that import Zephyr indirectly (such as nRF Connect SDK). See [Supported Hardware](https://matteomeneghetti.github.io/windlock/reference/supported-hardware/) for details, [tools/pins.go](tools/pins.go) for current default pins, and [GitHub Releases](https://github.com/matteomeneghetti/windlock/releases) for each release's default Zephyr and tool stack.
 
 ## Development
 
