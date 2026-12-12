@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-// ensureWestWorkspace makes ws a west workspace whose zephyr, cloned from
-// spec.url with westBin, is at spec.commit.
 func ensureWestWorkspace(h hostEnv, ws string, spec entrySpec, westBin string) error {
 	if head, err := revParse(filepath.Join(ws, "zephyr")); err == nil && head == spec.commit {
 		fmt.Fprintf(h.log, "workspace %s\n", ws)
@@ -42,8 +40,7 @@ func ensureWestWorkspace(h hostEnv, ws string, spec entrySpec, westBin string) e
 	return nil
 }
 
-// lookupCommit resolves a tag or branch of repo to a commit with one
-// git ls-remote. A tag wins over a branch of the same name.
+// lookupCommit resolves a tag or branch via git ls-remote (preferring tags over branches).
 func lookupCommit(repo, rev string) (string, error) {
 	out, err := gitOutput("ls-remote", repo, rev, rev+"^{}")
 	if err != nil {

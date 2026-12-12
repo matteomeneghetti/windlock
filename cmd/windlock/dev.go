@@ -14,8 +14,6 @@ import (
 	"github.com/matteomeneghetti/windlock/invoke"
 )
 
-// cmdDev is editor integration: setup writes the editor's project settings
-// on the host, and clangd is the language server the editor starts.
 func cmdDev(args []string, s streams) error {
 	if len(args) == 0 {
 		return errUsage
@@ -46,8 +44,6 @@ func cmdDev(args []string, s streams) error {
 	}
 }
 
-// targetFlag takes a leading --target <name> (or --target=<name>) and
-// returns the rest unchanged, for clangd.
 func targetFlag(args []string) (target string, rest []string, err error) {
 	if len(args) == 0 {
 		return "", args, nil
@@ -67,7 +63,6 @@ func targetFlag(args []string) (target string, rest []string, err error) {
 	return "", args, nil
 }
 
-// inHost runs fn in the working directory without routing to the container.
 func (s streams) inHost(fn func(wd string) error) error {
 	wd, err := os.Getwd()
 	if err != nil {
@@ -98,8 +93,7 @@ func devSetup(wd, name, target string, s streams) error {
 	return nil
 }
 
-// editorCommand is "windlock" when PATH finds this binary, else its
-// absolute path. portable says the settings would work on another machine.
+// editorCommand returns "windlock" if PATH resolves to this binary, else its path.
 func editorCommand() (command string, portable bool) {
 	self, err := os.Executable()
 	if err != nil {

@@ -7,12 +7,10 @@ import (
 	"strings"
 )
 
-// Triples are the host triples a lockfile records: Linux ones for the
-// container, which builds, and macOS ones for the probe side.
+// Triples are the supported host triples (Linux builds in containers; macOS is host-only).
 var Triples = []string{"macos-aarch64", "macos-x86_64", "linux-x86_64", "linux-aarch64"}
 
-// Builds reports whether the container runs as triple, so its platform
-// needs SDK bundles.
+// Builds reports whether triple runs container builds and needs SDK bundles.
 func Builds(triple string) bool { return strings.HasPrefix(triple, "linux-") }
 
 // Detect maps a GOOS/GOARCH pair to one of Triples.
@@ -25,8 +23,7 @@ func Detect(goos, goarch string) (string, error) {
 	return osName + "-" + archName, nil
 }
 
-// Current detects the triple of this binary; a darwin/amd64 build reports
-// macos-x86_64 even under Rosetta.
+// Current returns the binary's host triple (darwin/amd64 reports macos-x86_64 even under Rosetta).
 func Current() (string, error) {
 	return Detect(runtime.GOOS, runtime.GOARCH)
 }

@@ -61,8 +61,7 @@ func extractTar(archive, dest string, strip int) error {
 		}
 		switch hdr.Typeflag {
 		case tar.TypeXGlobalHeader:
-			// Go's reader surfaces the pax global header. It carries archive
-			// metadata, not a file to install.
+			// Ignore PAX global headers.
 			continue
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0o755); err != nil {
@@ -213,8 +212,7 @@ func resolveInside(root, rel string) error {
 	return nil
 }
 
-// extractNinja installs the ninja binary, the only member of every official
-// Ninja zip (the macOS one is universal).
+// extractNinja extracts the single ninja binary from an official Ninja zip.
 func extractNinja(archive, binDir string) error {
 	r, err := zip.OpenReader(archive)
 	if err != nil {
@@ -285,7 +283,6 @@ func mergeTree(src, dst string) error {
 			return os.MkdirAll(target, 0o755)
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			// The link must stay inside src, or it would point outside dst.
 			if err := resolveInside(src, rel); err != nil {
 				return fmt.Errorf("symlink %s: %w", rel, err)
 			}

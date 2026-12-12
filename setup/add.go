@@ -11,8 +11,8 @@ import (
 	"github.com/matteomeneghetti/windlock/tools"
 )
 
-// ZephyrAdd installs another Zephyr tag or branch beside the default and
-// relocks; refused for west.yml projects, whose manifest names the revision.
+// ZephyrAdd installs another Zephyr tag or branch and updates windlock.yml and the lockfile.
+// Refused for west.yml projects, where west.yml defines the Zephyr revision.
 func ZephyrAdd(appDir, revision string, log io.Writer) error {
 	name, ref, err := parseAddRevision(revision)
 	if err != nil {
@@ -83,8 +83,7 @@ var (
 	dtcFloorRE    = regexp.MustCompile(`find_package\(Dtc\s+([0-9.]+)\)`)
 )
 
-// floorsMatch reuses the installed build tools when this tree's CMake,
-// Python, and dtc floors are within the versions lock pins for this host.
+// floorsMatch checks that the tree's CMake, Python, and dtc floors fit the locked build tools.
 func floorsMatch(zephyrDir, root string, lock lockfile.Lockfile, triple string) error {
 	set, err := BuildSet(lock, triple)
 	if err != nil {

@@ -8,13 +8,10 @@ import (
 	"sort"
 )
 
-// ConfigFilename is the project file beside the lockfile. windlock
-// commands write it.
 const ConfigFilename = "windlock.yml"
 
-// ConfigSchema is the windlock.yml format version this windlock writes, and
-// MinConfigSchema the oldest it reads. schema/config-v<N>.json defines each
-// version; a file without a schema field is schema 1.
+// ConfigSchema is the written windlock.yml version; MinConfigSchema is the oldest read.
+// A file without a schema field is treated as schema 1.
 const (
 	ConfigSchema    = 1
 	MinConfigSchema = 1
@@ -120,8 +117,7 @@ const configHeader = `# Managed by windlock. Change it with windlock target ... 
 
 var targetNameRE = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// ValidTargetName fails unless name can be a target: one path segment of
-// letters, digits, dot, dash, or underscore, since it names build/<name>.
+// ValidTargetName checks that name is a safe single path segment for build/<name>.
 func ValidTargetName(name string) error {
 	if !targetNameRE.MatchString(name) || name == "." || name == ".." {
 		return fmt.Errorf("target name %q must be letters, digits, '.', '-', or '_'", name)

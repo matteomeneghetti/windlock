@@ -11,11 +11,9 @@ import (
 	"time"
 )
 
-// keepLogs is how many command logs stay in <root>/logs.
 const keepLogs = 10
 
-// Output is the setup commands' log: progress goes to the terminal, child
-// output to <root>/logs only (or both when verbose).
+// Output writes progress to the terminal and child output to <root>/logs (or both if verbose).
 type Output struct {
 	progress io.Writer
 	verbose  bool
@@ -24,8 +22,7 @@ type Output struct {
 	err      error
 }
 
-// NewOutput writes progress to w, and child output to
-// <root>/logs/<command>-<time>.log, which is created on first use.
+// NewOutput writes progress to w and child output to <root>/logs/<command>-<time>-<pid>.log.
 func NewOutput(w io.Writer, root, command string, verbose bool) *Output {
 	name := fmt.Sprintf("%s-%s-%d.log", command, time.Now().Format("20060102-150405"), os.Getpid())
 	return &Output{progress: w, verbose: verbose, path: filepath.Join(root, "logs", name)}
@@ -39,7 +36,6 @@ func (o *Output) Write(p []byte) (int, error) {
 	return o.progress.Write(p)
 }
 
-// child is where a child's output goes.
 func (o *Output) child() io.Writer {
 	f := o.open()
 	switch {
@@ -74,8 +70,6 @@ func (o *Output) Close() error {
 	return err
 }
 
-// failure describes a child that failed: in quiet mode with its last lines
-// and the log path, since nothing of it reached the terminal.
 func (o *Output) failure(name string, err error, text string) error {
 	if o.verbose || o.file == nil {
 		return fmt.Errorf("%s: %w", name, err)
@@ -102,7 +96,7 @@ func pruneLogs(dir string, keep int) {
 			logs = append(logs, e.Name())
 		}
 	}
-	// Names end in a sortable timestamp; sort by it, not by command.
+	// Sort by embedded timestamp rather than command name.
 	sort.Slice(logs, func(i, j int) bool { return stamp(logs[i]) < stamp(logs[j]) })
 	for len(logs) > keep {
 		_ = os.Remove(filepath.Join(dir, logs[0]))
@@ -112,7 +106,6 @@ func pruneLogs(dir string, keep int) {
 
 var stampRE = regexp.MustCompile(`\d{8}-\d{6}`)
 
-// stamp is the date-time in a log name, so logs of every command sort together.
 func stamp(name string) string {
 	return stampRE.FindString(name)
 }

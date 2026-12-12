@@ -22,8 +22,6 @@ type Command struct {
 	Workspace string
 }
 
-// workspaceEnv is the isolated environment of the default Zephyr entry: its
-// venv's west, run in appDir, with the pinned tools, tree and SDK.
 func workspaceEnv(lock lockfile.Lockfile, root, triple, appDir, existingPATH string) (Command, error) {
 	entry, err := lock.DefaultEntry()
 	if err != nil {
@@ -67,8 +65,6 @@ func workspaceEnv(lock lockfile.Lockfile, root, triple, appDir, existingPATH str
 	}, nil
 }
 
-// buildCommand is west build for a target into build/<name>, with extra west
-// options and, after --, CMake arguments; -b, -d and -s belong to the target.
 func buildCommand(cfg lockfile.Config, lock lockfile.Lockfile, root, triple, appDir, existingPATH, targetName string, extra []string) (Command, error) {
 	target, err := cfg.TargetNamed(targetName)
 	if err != nil {
@@ -113,8 +109,7 @@ func hasSysbuildChoice(opts []string) bool {
 	return false
 }
 
-// splitDashDash splits args at the first --. cmake is nil when there is no
-// --, and empty when -- ends the list.
+// splitDashDash splits args at "--"; cmake is nil if absent, empty if trailing.
 func splitDashDash(args []string) (west, cmake []string) {
 	for i, a := range args {
 		if a == "--" {
@@ -124,8 +119,7 @@ func splitDashDash(args []string) (west, cmake []string) {
 	return args, nil
 }
 
-// rejectOwned refuses west build options that would override the target:
-// -b/--board, -d/--build-dir and -s/--source-dir, in every spelling.
+// rejectOwned rejects -b/-d/-s flags owned by the target definition.
 func rejectOwned(target string, opts []string) error {
 	for _, o := range opts {
 		for _, owned := range []struct{ short, long string }{{"-b", "--board"}, {"-d", "--build-dir"}, {"-s", "--source-dir"}} {

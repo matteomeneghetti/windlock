@@ -17,8 +17,7 @@ import (
 	"github.com/matteomeneghetti/windlock/tools"
 )
 
-// ExitError is a child that ran and exited non-zero. The child has already
-// printed its error, so the CLI exits with Code and adds nothing.
+// ExitError is a child process exit; the child already printed its error.
 type ExitError struct{ Code int }
 
 func (e *ExitError) Error() string { return fmt.Sprintf("exit status %d", e.Code) }
@@ -29,8 +28,7 @@ type Streams struct {
 	Out, ErrOut io.Writer
 }
 
-// Build runs west build for the named windlock.yml target, or the default
-// one, with extra west build options and CMake arguments.
+// Build runs west build for targetName (or the default target).
 func Build(appDir, targetName string, extra []string, s Streams) error {
 	if err := setup.InstallBoardToolchain(appDir, targetName, s.ErrOut); err != nil {
 		return err
@@ -75,8 +73,7 @@ var guarded = map[string]string{
 	"update":        "it would move the workspace away from " + lockfile.Filename + "; use windlock sync",
 }
 
-// West runs any west command in the project's isolated environment, with
-// the caller's standard streams, so menuconfig and debug stay interactive.
+// West runs an unguarded west command in the project's isolated environment.
 func West(appDir string, args []string, s Streams) error {
 	if sub := WestSubcommand(args); guarded[sub] != "" {
 		return fmt.Errorf("west %s is refused: %s", sub, guarded[sub])
@@ -98,8 +95,7 @@ func WestSubcommand(args []string) string {
 	return ""
 }
 
-// Shell starts $SHELL, or /bin/sh, in the project's isolated environment.
-// It cannot guard what is typed, so it states the rule once.
+// Shell starts $SHELL (or /bin/sh) in the project's isolated environment.
 func Shell(appDir string, args []string, s Streams) error {
 	cmd, err := environment(appDir)
 	if err != nil {
@@ -115,7 +111,6 @@ func Shell(appDir string, args []string, s Streams) error {
 	return start(cmd, shell, args, s)
 }
 
-// start runs name with args, mapping a non-zero exit to ExitError.
 func start(cmd Command, name string, args []string, s Streams) error {
 	proc := exec.Command(name, args...)
 	proc.Dir = cmd.Dir

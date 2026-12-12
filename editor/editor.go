@@ -16,14 +16,11 @@ import (
 // Editors are the names Setup accepts.
 var Editors = []string{"vscode", "zed"}
 
-// setting is one value at a key path in the settings file.
 type setting struct {
 	path  []string
 	value any
 }
 
-// layout is where an editor keeps its project settings and which values
-// windlock sets there.
 func layout(editor, command string, args []string) (string, []setting, error) {
 	switch editor {
 	case "vscode":
@@ -42,9 +39,8 @@ func layout(editor, command string, args []string) (string, []setting, error) {
 	return "", nil, fmt.Errorf("unknown editor %q; use %s", editor, strings.Join(Editors, " or "))
 }
 
-// NotJSONError is a settings file that isn't plain JSON (usually comments
-// or trailing commas), which Setup does not rewrite. Snippet is what to add
-// by hand.
+// NotJSONError is returned when a settings file isn't plain JSON (e.g. JSONC).
+// Snippet holds the JSON block for the user to add manually.
 type NotJSONError struct {
 	Path    string
 	Snippet string
@@ -60,9 +56,8 @@ type Result struct {
 	Changed bool
 }
 
-// Setup makes dir's settings for editor run command with args as clangd.
-// It creates the file, or sets only windlock's keys in an existing one,
-// keeping the others and their order.
+// Setup configures editor in dir to run command with args as clangd, preserving
+// existing settings and key order.
 func Setup(dir, editor, command string, args []string) (Result, error) {
 	rel, settings, err := layout(editor, command, args)
 	if err != nil {
@@ -210,8 +205,7 @@ func (o *object) MarshalJSON() ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// encode is compact JSON without encoding/json's HTML escaping, so the
-// user's values keep their <, > and &.
+// encode emits compact JSON without HTML-escaping <, >, or &.
 func encode(v any) ([]byte, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

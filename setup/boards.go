@@ -15,12 +15,10 @@ import (
 	"github.com/matteomeneghetti/windlock/lockfile"
 )
 
-// boardTarget is one buildable board target, as its Twister YAML records it.
-// A board directory has one Twister file per target, beside board.yml.
 type boardTarget struct {
-	Identifier string // nrf5340dk/nrf5340/cpuapp, the name west build -b takes
-	Arch       string // arm, riscv, xtensa, ...
-	SoC        string // the identifier's second segment, empty for a bare board
+	Identifier string // west build -b name, e.g. nrf5340dk/nrf5340/cpuapp
+	Arch       string
+	SoC        string
 	File       string
 }
 
@@ -224,7 +222,6 @@ func boardTargets(dir string) ([]boardTarget, error) {
 	return out, nil
 }
 
-// errNoTwister marks a board directory without Twister metadata.
 var errNoTwister = errors.New("no Twister YAML")
 
 // missingTwisterError tells the user the one file to add: Zephyr names it

@@ -36,9 +36,7 @@ CompileFlags:
     - --param=*
 `
 
-// Clangd runs clangd as a language server for the named windlock.yml
-// target, or the default one, on the caller's streams. Stdout carries the
-// protocol, so only clangd writes to it.
+// Clangd starts clangd for targetName (or default) over the caller's stdio.
 func Clangd(appDir, targetName string, extra []string, s Streams) error {
 	cfg, err := lockfile.ReadConfigFile(filepath.Join(appDir, lockfile.ConfigFilename))
 	if err != nil {
@@ -87,8 +85,6 @@ func clangdArgs(compileDir, sdkDir string, extra []string) []string {
 	return append(args, extra...)
 }
 
-// findClangd is clangd on PATH, else the newest versioned LLVM clangd that
-// pattern matches.
 func findClangd(lookPath func(string) (string, error), pattern string) (string, error) {
 	if p, err := lookPath("clangd"); err == nil {
 		return p, nil
@@ -101,7 +97,6 @@ func findClangd(lookPath func(string) (string, error), pattern string) (string, 
 	return matches[len(matches)-1], nil
 }
 
-// llvmVersion is N in .../llvm-N/bin/clangd, or -1.
 func llvmVersion(path string) int {
 	dir := filepath.Base(filepath.Dir(filepath.Dir(path)))
 	n, err := strconv.Atoi(strings.TrimPrefix(dir, "llvm-"))

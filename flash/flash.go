@@ -1,7 +1,5 @@
-// Package flash runs west's flash and debug commands on the host, where the
-// probe is on USB, for builds made in the container. It keeps a small west
-// workspace per Zephyr commit under <root>/flash: Zephyr's scripts, a
-// one-project manifest, and a venv holding the lockfile's Python pins.
+// Package flash runs west flash and debug commands on the host using a minimal
+// per-commit west workspace under <root>/flash.
 package flash
 
 import (
@@ -121,9 +119,8 @@ var vendorTools = map[string]struct{ flash, debug, from string }{
 	"stm32cubeprogrammer": {"STM32_Programmer_CLI", "", "ST's STM32CubeProgrammer, https://www.st.com/en/development-tools/stm32cubeprog.html"},
 }
 
-// Args turns r into the west arguments to run on the host: paths made
-// absolute, no rebuild (the container builds), and the runner pointed at the
-// pinned tools. It also returns the runner it resolved.
+// Args builds host west arguments: absolutizes paths, adds --no-rebuild, and
+// wires pinned tools. Also returns the resolved runner name.
 func Args(r Request, t Tools) ([]string, string, error) {
 	if len(r.Args) == 0 || !Commands[r.Args[0]] {
 		return nil, "", fmt.Errorf("west %s does not run on the host", strings.Join(r.Args, " "))
@@ -208,8 +205,6 @@ func checkVendor(runner, sub string, t Tools) error {
 	return nil
 }
 
-// defaultRunner reads the default sysbuild domain's runners.yaml, or the
-// build's own.
 func defaultRunner(buildDir, sub string) (string, error) {
 	dir, err := DomainDir(buildDir)
 	if err != nil {
@@ -288,7 +283,6 @@ func absPaths(opts []string, project string) []string {
 	return out
 }
 
-// optionValue is the value of the short or long option in opts, or "".
 func optionValue(opts []string, short, long string) string {
 	for i, o := range opts {
 		switch {
@@ -323,9 +317,8 @@ func splitDashDash(args []string) (opts, rest []string) {
 	return args, nil
 }
 
-// Env is the environment for west on the host: the pinned tools and the
-// venv first on PATH, and a home under <root>/flash, so what probe tools
-// write (J-Link settings, pyOCD's packs, history) stays in the root.
+// Env builds the host west environment with pinned tools, venv, and isolated
+// HOME/XDG directories under <root>/flash/home.
 func Env(w Workspace, root string, t Tools, base []string) []string {
 	home := filepath.Join(Dir(root), "home")
 	path := t.Bin + string(os.PathListSeparator) + filepath.Join(w.venv(), "bin")

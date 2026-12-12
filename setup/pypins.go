@@ -14,8 +14,6 @@ import (
 	"github.com/matteomeneghetti/windlock/internal/envvar"
 )
 
-// uvEnv keeps uv's cache under the root and stops it reading user config or
-// downloading a Python of its own.
 func uvEnv(env []string, root string) []string {
 	env = envvar.Set(env, "UV_CACHE_DIR", filepath.Join(root, "cache", "uv"))
 	env = envvar.Set(env, "UV_PYTHON_DOWNLOADS", "never")
@@ -29,8 +27,6 @@ func (h hostEnv) uvRun(w workspace, args ...string) (string, error) {
 	return runCapture(h.log, w.dir, uvEnv(h.env(w), h.root), h.uv(), args...)
 }
 
-// pythonPins returns the pins for w: the locked ones while the requirement
-// files are unchanged, else a new resolution when spec allows it.
 func pythonPins(h hostEnv, w workspace, appDir string, spec entrySpec, westVersion string) (inputs string, pins []string, err error) {
 	text, err := runCapture(io.Discard, w.dir, h.env(w), w.west, "packages", "pip")
 	if err != nil {
@@ -58,7 +54,6 @@ func pythonPins(h hostEnv, w workspace, appDir string, spec entrySpec, westVersi
 	return inputs, pins, err
 }
 
-// parseRequirementFlags reads the "-r <file>" lines west packages pip prints.
 func parseRequirementFlags(text string) ([]string, error) {
 	var files []string
 	for _, line := range strings.Split(text, "\n") {
@@ -134,8 +129,6 @@ func portableName(path, ws, appDir string) (string, error) {
 	return "", fmt.Errorf("requirement file %s is outside the workspace and the project", path)
 }
 
-// includedFiles returns the files a requirements file names with -r, -c,
-// --requirement or --constraint.
 func includedFiles(raw []byte) []string {
 	var out []string
 	sc := bufio.NewScanner(strings.NewReader(string(raw)))
@@ -160,8 +153,6 @@ func includedFiles(raw []byte) []string {
 	return out
 }
 
-// resolvePins resolves files plus west==westVersion into one set of pins
-// valid on every platform, with markers where a package is platform-only.
 func resolvePins(h hostEnv, w workspace, files []string, westVersion string) ([]string, error) {
 	westFile, err := writeTemp(h.root, "west-*.txt", "west=="+westVersion+"\n")
 	if err != nil {
@@ -178,7 +169,6 @@ func resolvePins(h hostEnv, w workspace, files []string, westVersion string) ([]
 	return parsePins(text)
 }
 
-// parsePins keeps the requirement lines of uv pip compile output.
 func parsePins(text string) ([]string, error) {
 	var pins []string
 	for _, line := range strings.Split(text, "\n") {
@@ -197,8 +187,6 @@ func parsePins(text string) ([]string, error) {
 	return pins, nil
 }
 
-// syncPins makes the venv hold exactly pins, then checks their dependencies
-// and that nothing else is installed.
 func syncPins(h hostEnv, w workspace, pins []string) error {
 	file, err := writeTemp(h.root, "pins-*.txt", strings.Join(pins, "\n")+"\n")
 	if err != nil {

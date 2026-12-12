@@ -1,6 +1,4 @@
-// Package doctor checks whether this machine and project are ready, and says
-// how to fix what is not. It writes nothing on the host; the deeper checks
-// need a throwaway container, and are skipped until the image is there.
+// Package doctor checks host and project readiness without modifying host state.
 package doctor
 
 import (
@@ -143,8 +141,8 @@ func diskSpace(cfg Config, haveVolume bool) Result {
 	return Result{OK, "disk", detail, ""}
 }
 
-// compiler checks what building dfu-util needs. On macOS /usr/bin/cc exists
-// without the command-line tools, so xcode-select is what says they are there.
+// compiler checks cc/make for building dfu-util. On macOS /usr/bin/cc exists as
+// a stub without CLT, so xcode-select is checked explicitly.
 func compiler(cfg Config) Result {
 	fix := "flashing builds dfu-util, which needs a C compiler and make"
 	if cfg.GOOS == "darwin" {
@@ -188,8 +186,6 @@ func projectChecks(cfg Config, engine container.Engine, running bool, triple, vo
 	return append(results, vendorTool(cfg, conf))
 }
 
-// install checks the image, the volume, and through a throwaway container the
-// volume's contents and that the engine can see the project.
 func install(cfg Config, engine container.Engine, running bool, triple, volume string, haveVolume bool, lock lockfile.Lockfile, entry lockfile.Zephyr) []Result {
 	if !running {
 		return []Result{{Skip, "install", "engine not running", ""}}
@@ -229,10 +225,8 @@ func install(cfg Config, engine container.Engine, running bool, triple, volume s
 	return results
 }
 
-// flashTools checks that the lockfile pins flash tools windlock can install
-// on this host, and once they are installed, names the compiler the ones
-// built from source were built with: it is the one input on the probe side
-// windlock does not pin.
+// flashTools validates host flash tool pins and reports the host compiler used
+// for source-built tools (the one unpinned input on the host side).
 func flashTools(cfg Config, lock lockfile.Lockfile) Result {
 	triple, err := host.Detect(cfg.GOOS, cfg.GOARCH)
 	if err != nil {
@@ -271,7 +265,6 @@ func seesProject(inspectOutput string) bool {
 	return false
 }
 
-// vendorTool reports on the default flash runner, once a build names one.
 func vendorTool(cfg Config, conf lockfile.Config) Result {
 	target, err := conf.TargetNamed("")
 	if err != nil {

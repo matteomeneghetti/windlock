@@ -11,8 +11,8 @@ import (
 	"github.com/matteomeneghetti/windlock/tools"
 )
 
-// Sync installs what windlock.lock.yml names for this host, then fails with a
-// field diff unless the lockfile it regenerates is the one on disk.
+// Sync installs what windlock.lock.yml specifies and fails with a diff if the
+// host does not reproduce the lockfile.
 func Sync(appDir string, log io.Writer) error {
 	appDir, err := filepath.Abs(appDir)
 	if err != nil {
@@ -94,8 +94,6 @@ func Sync(appDir string, log io.Writer) error {
 	return nil
 }
 
-// configMatches fails when windlock.yml and the lockfile name different
-// revisions, e.g. one was committed without the other.
 func configMatches(cfg lockfile.Config, lock lockfile.Lockfile, manifest bool) error {
 	if manifest {
 		if len(cfg.Zephyr) > 0 {

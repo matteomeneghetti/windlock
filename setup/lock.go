@@ -12,10 +12,7 @@ import (
 	"github.com/matteomeneghetti/windlock/tools"
 )
 
-// pinSection is the part of a lockfile that pins tools: the container
-// image, the sources, and each platform's build and flash tools. init takes
-// it from this windlock's defaults; every other command that writes the
-// lockfile keeps the locked one, so pins change only when init runs.
+// pinSection holds tool pins; only init replaces them with defaults.
 type pinSection struct {
 	image   string
 	sources map[string]lockfile.Tool
@@ -23,7 +20,6 @@ type pinSection struct {
 	flash   map[string]map[string]lockfile.Tool
 }
 
-// defaultPins are this windlock's pins, for init to lock.
 func defaultPins() (pinSection, error) {
 	ps := pinSection{
 		image:   tools.ContainerImage,
@@ -44,7 +40,6 @@ func defaultPins() (pinSection, error) {
 	return ps, nil
 }
 
-// lockedPins are the pins lock already records.
 func lockedPins(lock lockfile.Lockfile) pinSection {
 	ps := pinSection{
 		image:   lock.Container.Image,
@@ -63,8 +58,6 @@ func lockedPins(lock lockfile.Lockfile) pinSection {
 	return ps
 }
 
-// assembleLock builds the lockfile for entries from pins and each SDK's
-// sha256.sum, identically on every host; current must be able to use it.
 func assembleLock(entries []lockfile.Zephyr, westVersion string, sums map[string]string, pins pinSection, current string) (lockfile.Lockfile, error) {
 	return assembleLockWith(entries, westVersion, pins, current, func(version, triple string) (lockfile.Bundle, bool, error) {
 		text, ok := sums[version]
@@ -92,8 +85,7 @@ func relockEntries(prev lockfile.Lockfile, entries []lockfile.Zephyr, current st
 	})
 }
 
-// lockEntriesPreserving reassembles prev with entries, keeping locked SDK
-// bundles for SDKs prev already records and fetching sha256.sum only for new ones.
+// lockEntriesPreserving keeps locked SDK bundles from prev and fetches sha256.sum only for new ones.
 func lockEntriesPreserving(prev lockfile.Lockfile, entries []lockfile.Zephyr, current string, log io.Writer) (lockfile.Lockfile, error) {
 	existing := map[string]bool{}
 	for _, v := range prev.SDKs() {
@@ -273,8 +265,6 @@ func checkEntry(e lockfile.Zephyr) error {
 	return nil
 }
 
-// usablePlatform fails when triple cannot build from lock: it has no build
-// tools, or no bundle for an SDK an entry uses.
 func usablePlatform(lock lockfile.Lockfile, triple string) error {
 	if _, err := BuildSet(lock, triple); err != nil {
 		return err

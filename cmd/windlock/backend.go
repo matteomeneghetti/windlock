@@ -19,20 +19,17 @@ import (
 	"github.com/matteomeneghetti/windlock/tools"
 )
 
-// routed are the commands that run inside the container. Everything that
-// builds runs there; the host runs only the launcher and the probe side.
+// routed commands run inside the container.
 var routed = map[string]bool{
 	"init": true, "sync": true, "build": true, "west": true, "shell": true, "target": true, "zephyr": true,
 }
 
-// routes reports whether a command runs in the container: the routed ones,
-// and dev clangd, which needs the toolchain the compile commands name.
+// routes reports whether a command runs in the container (including dev clangd).
 func routes(name string, args []string) bool {
 	return routed[name] || (name == "dev" && len(args) > 0 && args[0] == "clangd")
 }
 
-// dispatch runs a command: in the container when it builds, unless this
-// process already is the container's windlock.
+// dispatch runs cmd on the host or inside the container as needed.
 func dispatch(name string, cmd func([]string, streams) error, args []string, s streams) error {
 	if !routes(name, args) || container.Inside() {
 		return cmd(args, s)
@@ -57,8 +54,7 @@ func dispatch(name string, cmd func([]string, streams) error, args []string, s s
 	return runInContainer(wd, append([]string{name}, args...), containerOpts{lock: mutates(name, args)}, s)
 }
 
-// checkContainerMounts fails in the container when the engine did not
-// share the toolchain root or the project with it.
+// checkContainerMounts fails if the project directory wasn't shared into the container.
 func checkContainerMounts() error {
 	if !container.Inside() {
 		return nil
@@ -70,15 +66,13 @@ func checkContainerMounts() error {
 	return container.CheckMounts(wd)
 }
 
-// linuxBinary finds the Linux windlock, and ensureVolume prepares the
-// container's toolchain root; tests stand in for both.
+// Overridden in tests.
 var (
 	linuxBinary  = linuxbin.Path
 	ensureVolume = container.EnsureVolume
 )
 
-// mutates reports whether a command writes the toolchain root, so it must
-// hold the root's lock.
+// mutates reports whether a command writes to the toolchain root and needs the lock.
 func mutates(name string, args []string) bool {
 	switch name {
 	case "init", "sync":
@@ -94,7 +88,6 @@ type containerOpts struct {
 	hostNetwork bool
 }
 
-// runInContainer runs windlock with args in the container, in project.
 func runInContainer(project string, args []string, opts containerOpts, s streams) error {
 	root, err := tools.Root()
 	if err != nil {
@@ -162,8 +155,7 @@ func runInContainer(project string, args []string, opts containerOpts, s streams
 	return err
 }
 
-// projectImage is the image the project's lockfile names, else this
-// windlock's pin, which init then writes to the lockfile.
+// projectImage returns the project's locked image, falling back to the default pin.
 func projectImage(project string) string {
 	lock, err := lockfile.ReadFile(filepath.Join(project, lockfile.Filename))
 	if err == nil && lock.Container.Image != "" {
@@ -172,9 +164,7 @@ func projectImage(project string) string {
 	return tools.ContainerImage
 }
 
-// holdRootLock takes the root's lock for a command that writes it. Inside
-// the container root is the volume's /windlock/root, so locking it serializes
-// container writes (including lazy SDK installs during build) against each other.
+// holdRootLock serializes writes to root (including lazy SDK installs in the container).
 func holdRootLock(root string, log io.Writer) (func(), error) {
 	l, err := rootlock.Acquire(root, log)
 	if err != nil {
@@ -183,8 +173,6 @@ func holdRootLock(root string, log io.Writer) (func(), error) {
 	return func() { _ = l.Release() }, nil
 }
 
-// newInContainer creates the project on the host, then runs its init and
-// target add in the container.
 func newInContainer(dir, name, board, revision string, s streams) error {
 	initFn := func(appDir, revision string, _ io.Writer) error {
 		args := []string{"init"}

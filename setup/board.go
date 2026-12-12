@@ -12,7 +12,6 @@ import (
 	"github.com/matteomeneghetti/windlock/tools"
 )
 
-// readSDKVersion returns the SDK release named by zephyr/SDK_VERSION.
 func readSDKVersion(zephyrDir string) (string, error) {
 	return readFirstLine(filepath.Join(zephyrDir, "SDK_VERSION"))
 }
@@ -34,8 +33,8 @@ func toolchainForArch(arch string) (string, error) {
 	}
 }
 
-// InstallBoardToolchain installs the toolchains the target needs if missing;
-// one the lockfile doesn't record is an error, never a lockfile change.
+// InstallBoardToolchain installs missing locked SDK toolchains for targetName.
+// Returns an error if the lockfile does not record a needed toolchain.
 func InstallBoardToolchain(appDir, targetName string, log io.Writer) error {
 	appDir, err := filepath.Abs(appDir)
 	if err != nil {
@@ -109,8 +108,7 @@ func ensureBoardSDK(h hostEnv, ws, sdk string, needed []string) error {
 	return installSDK(h, newWorkspace(ws), sdk, needed)
 }
 
-// parseAddRevision accepts any git revision. A tag such as v4.4.1 is stored
-// under the name without the leading v. Other names are kept as given.
+// parseAddRevision normalizes a tag or branch name (stripping leading "v" from version tags).
 func parseAddRevision(revision string) (name, ref string, err error) {
 	ref = strings.TrimSpace(revision)
 	if ref == "" {

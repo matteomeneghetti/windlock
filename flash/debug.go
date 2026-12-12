@@ -64,10 +64,8 @@ func DomainDir(buildDir string) (string, error) {
 	return "", fmt.Errorf("%s names no build directory for its default domain %q", filepath.Join(buildDir, "domains.yaml"), d.Default)
 }
 
-// GDBArgs are the arguments for the build's gdb to debug (load the image
-// first) or attach to a target behind the debug server at remote, as the
-// runner's own debug command would. It runs in the container, where the
-// runners.yaml gdb path exists.
+// GDBArgs returns the gdb binary and args for connecting to remote (and loading
+// if load is true). Runs inside the container where runners.yaml's gdb exists.
 func GDBArgs(domainDir, runner, remote string, load bool) (gdb string, args []string, err error) {
 	path := filepath.Join(domainDir, "zephyr", "runners.yaml")
 	raw, err := os.ReadFile(path)

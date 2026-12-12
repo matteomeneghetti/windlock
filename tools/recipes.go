@@ -42,10 +42,7 @@ const (
 	kindLibusb
 )
 
-// recipe is how windlock installs one tool or source, whatever version the
-// lockfile names. needs are the sources it builds with. Bump revision when
-// a change to the recipe changes what it installs, so no install made by
-// the old recipe is reused.
+// Bump revision when recipe output changes so cached installs aren't reused.
 type recipe struct {
 	kind     Kind
 	needs    []string
@@ -147,9 +144,7 @@ func closure(names []string) []string {
 	return out
 }
 
-// ID names the host-tools directory for s: the hash of each tool's name,
-// sha256 and recipe revision, and the key of every source it builds with.
-// A new archive, source or recipe gets a new directory.
+// ID hashes tool names, checksums, recipe revisions, and source keys into a host dir name.
 func ID(s Set) string {
 	tools := append([]Tool(nil), s.Tools...)
 	sort.Slice(tools, func(i, j int) bool { return tools[i].Name < tools[j].Name })
@@ -165,8 +160,6 @@ func ID(s Set) string {
 	return hashHex(b.String())
 }
 
-// sourceKey names the build of source name in s: its sha256, recipe
-// revision, and the keys of the sources it builds with.
 func sourceKey(s Set, name string) string {
 	t, _ := findTool(s.Sources, name)
 	r := sourceRecipes[name]
@@ -191,8 +184,6 @@ func findTool(ts []Tool, name string) (Tool, bool) {
 	return Tool{}, false
 }
 
-// fileName is the name the download is cached under: the URL's last path
-// element.
 func fileName(t Tool) string {
 	u, err := url.Parse(t.URL)
 	if err != nil {

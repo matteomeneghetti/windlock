@@ -43,8 +43,7 @@ func stageExtract(root, sum, archive string, strip int) (string, error) {
 	return stage, nil
 }
 
-// extractSource unpacks a source tarball into a fresh cache/build/<sum> and
-// returns its single top directory, whatever the version names it.
+// extractSource unpacks archive into cache/build/<sum> and returns its single top dir.
 func extractSource(root, archive, sum string) (string, error) {
 	dir := filepath.Join(root, "cache", "build", strings.ToLower(sum))
 	if err := os.RemoveAll(dir); err != nil {
@@ -69,9 +68,6 @@ func extractSource(root, archive, sum string) (string, error) {
 	return filepath.Join(dir, entries[0].Name()), nil
 }
 
-// buildFromSource runs configure --prefix=prefix with args, make and make
-// install for a source archive, in the clean build environment with
-// extraPATH first on its PATH.
 func buildFromSource(root, archive, sum, prefix string, extraPATH, args []string, log io.Writer) error {
 	return buildFromSourceEnv(root, archive, sum, prefix, buildEnv(root, extraPATH), args, log)
 }
@@ -98,10 +94,7 @@ func buildFromSourceEnv(root, archive, sum, prefix string, env, args []string, l
 	return runLogged(log, src, env, "make", "install")
 }
 
-// ensureSource builds source name from s, and the sources it needs, each
-// into its own cache/build-tools/<key>, and returns that prefix. A prefix
-// is named by what went into it, so it is never rebuilt for another
-// version or overwritten by one.
+// ensureSource builds source name (and its deps) into cache/build-tools/<key>.
 func ensureSource(root string, s Set, name string, log io.Writer) (string, error) {
 	t, ok := findTool(s.Sources, name)
 	if !ok {
@@ -196,11 +189,7 @@ func dtcMakeArgs(jobs int, lex, bison string) []string {
 	}
 }
 
-// buildEnv is the whole environment of a source build. Nothing comes from
-// the user's: their PATH, CC, CFLAGS, LDFLAGS and PKG_CONFIG_PATH would
-// make builds differ between machines, and HOME and TMPDIR stay under the
-// root so a build writes nowhere else. DEVELOPER_DIR is kept, since it
-// picks the Xcode command line tools on a Mac.
+// buildEnv returns a clean environment for source builds (keeping only DEVELOPER_DIR on macOS).
 func buildEnv(root string, extraPATH []string) []string {
 	home := filepath.Join(root, "cache", "build-home")
 	tmp := filepath.Join(root, "cache", "tmp")
@@ -230,21 +219,14 @@ func buildEnv(root string, extraPATH []string) []string {
 	return append(env, dev.env...)
 }
 
-// developerTools are the parts of a Mac's developer tools a build runs
-// directly: their bin directories, the SDK, and the compiler variables
-// that name them.
 type developerTools struct {
 	bins    []string
 	sdkroot string
 	env     []string
 }
 
-// darwinDeveloperTools finds the compiler, make and SDK that /usr/bin/cc
-// would use, so a build runs them directly. The /usr/bin shims, and the
-// developer tools' own gcc, cpp and m4 wrappers, run xcrun, which writes its
-// cache to the per-user temp dir whatever TMPDIR says; configure tries gcc
-// before cc, so the compiler is named outright. Without the developer tools
-// it finds nothing, and the shims are used.
+// darwinDeveloperTools locates the real clang/make/SDK paths to bypass /usr/bin
+// shims (whose xcrun writes cache files outside TMPDIR) and configure's gcc default.
 var darwinDeveloperTools = sync.OnceValue(func() developerTools {
 	dev := os.Getenv("DEVELOPER_DIR")
 	if dev == "" {
@@ -285,9 +267,7 @@ var darwinDeveloperTools = sync.OnceValue(func() developerTools {
 	return t
 })
 
-// recordCompiler writes the first line of cc --version, as a source build
-// sees it, to path. It is a record for windlock doctor, so a failure to
-// run cc only leaves it out.
+// recordCompiler saves the first line of cc --version for windlock doctor.
 func recordCompiler(root, path string) {
 	env := buildEnv(root, nil)
 	cc, err := lookPathIn("cc", env)
@@ -334,7 +314,6 @@ func runLogged(log io.Writer, dir string, env []string, name string, args ...str
 	return nil
 }
 
-// lookPathIn finds name on the PATH in env.
 func lookPathIn(name string, env []string) (string, error) {
 	for _, kv := range env {
 		if dirs, ok := strings.CutPrefix(kv, "PATH="); ok {

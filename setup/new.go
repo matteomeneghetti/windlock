@@ -18,8 +18,7 @@ import (
 //go:embed templates
 var templates embed.FS
 
-// newSteps are what New runs after writing the files, so tests can stand
-// in for the network.
+// newSteps hooks init and target add for container routing and tests.
 type newSteps struct {
 	init      func(appDir, revision string, log io.Writer) error
 	targetAdd func(appDir, name, board, source string, opts TargetOptions, log io.Writer) error
@@ -27,8 +26,8 @@ type newSteps struct {
 
 var realNewSteps = newSteps{init: Init, targetAdd: TargetAdd}
 
-// New creates a project with one app in apps/<name> in a new or empty dir;
-// with board it also runs init and adds the app as the default target.
+// New creates a project with apps/<name> in a new or empty dir.
+// If board is set, it also runs init and adds the default target.
 func New(dir, name, board, zephyr string, log io.Writer) error {
 	return realNewSteps.run(dir, name, board, zephyr, log)
 }
@@ -90,7 +89,6 @@ func (s newSteps) run(dir, name, board, zephyr string, log io.Writer) error {
 	return nil
 }
 
-// requireEmptyDir passes for a missing directory or an empty one.
 func requireEmptyDir(dir string) error {
 	info, err := os.Stat(dir)
 	if os.IsNotExist(err) {
@@ -112,8 +110,6 @@ func requireEmptyDir(dir string) error {
 	return nil
 }
 
-// renderSkeleton renders the templates by project path: app/... becomes
-// apps/<name>/..., and gitignore becomes .gitignore.
 func renderSkeleton(name string) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	err := fs.WalkDir(templates, "templates", func(p string, d fs.DirEntry, err error) error {

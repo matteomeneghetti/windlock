@@ -1,6 +1,4 @@
-// Package tools installs the tools a lockfile pins: the build tools the
-// container uses (CMake, Ninja, CPython, uv, dtc, gperf) and the flash tools
-// a host with the probe uses (OpenOCD, dfu-util, with CPython and uv).
+// Package tools installs pinned build and flash tools from the lockfile.
 package tools
 
 import (
@@ -93,10 +91,7 @@ func installOne(root, hostDir, bin string, s Set, t Tool, log io.Writer) error {
 	return copyToMode(strings.NewReader(t.SHA256+"\n"), marker, 0o644)
 }
 
-// BuiltWith returns, for each tool in s that windlock built from source
-// under root, the first line of the C compiler's --version it was built
-// with. Container builds use the image's compiler; a Mac's comes from the
-// Xcode command line tools, which windlock does not pin.
+// BuiltWith returns the first line of cc --version recorded for each source-built tool in s.
 func BuiltWith(root string, s Set) map[string]string {
 	out := map[string]string{}
 	dir := filepath.Join(root, "host", ID(s), ".installed")
@@ -120,8 +115,7 @@ func installed(marker, dest, sum string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// installPrefix merges the directory holding bin/<name> into hostDir: one level
-// down in Linux archives, CMake.app/Contents in the macOS CMake one.
+// installPrefix extracts archive and merges the prefix holding bin/<name> into hostDir.
 func installPrefix(root, hostDir, archive, sum, name string) error {
 	stage, err := stageExtract(root, sum, archive, 0)
 	if err != nil {
@@ -135,7 +129,6 @@ func installPrefix(root, hostDir, archive, sum, name string) error {
 	return mergeTree(prefix, hostDir)
 }
 
-// installUV copies uv from its archive's single top directory into bin.
 func installUV(root, archive, sum, bin string) error {
 	stage, err := stageExtract(root, sum, archive, 1)
 	if err != nil {
@@ -145,7 +138,6 @@ func installUV(root, archive, sum, bin string) error {
 	return copyFile(filepath.Join(stage, "uv"), filepath.Join(bin, "uv"), 0o755)
 }
 
-// prefixDir finds bin/<name> and returns the directory that contains bin.
 func prefixDir(stage, name string) (string, error) {
 	var found string
 	err := filepath.Walk(stage, func(p string, info os.FileInfo, err error) error {

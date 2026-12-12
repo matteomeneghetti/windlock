@@ -10,7 +10,6 @@ import (
 	"github.com/matteomeneghetti/windlock/tools"
 )
 
-// cmdDoctor prints one line per check, and exits 1 if any failed.
 func cmdDoctor(args []string, s streams) error {
 	if len(args) != 0 {
 		return errUsage

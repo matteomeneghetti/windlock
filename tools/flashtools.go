@@ -6,8 +6,6 @@ import (
 	"runtime"
 )
 
-// The flash tools run on a host with the probe on USB; the container never
-// installs them. These are the defaults init locks.
 const openocdVersion = "0.12.0-7"
 
 func openocdArchive(platform, sum string) Tool {
@@ -27,9 +25,8 @@ var dfuUtilArchive = Tool{
 	SHA256:  "b4b53ba21a82ef7e3d4c47df2952adf5fa494f499b6b0b57c58c5d04ae8ff19e",
 }
 
-// buildDFUUtil builds dfu-util into prefix against the lockfile's libusb,
-// static, so dfu-util is one binary. Its configure takes USB_CFLAGS and
-// USB_LIBS instead of needing pkg-config.
+// buildDFUUtil builds dfu-util statically against the locked libusb.
+// configure accepts USB_CFLAGS/USB_LIBS directly, avoiding pkg-config.
 func buildDFUUtil(root string, s Set, archive, sum, prefix string, log io.Writer) error {
 	usb, err := ensureSource(root, s, "libusb", log)
 	if err != nil {

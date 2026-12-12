@@ -11,8 +11,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// workspacePlan is the west workspace for a project whose west.yml is the
-// manifest; init runs in dir.
 type workspacePlan struct {
 	dir      string
 	init     []string
@@ -38,7 +36,6 @@ func WorkspaceDir(root, appDir, commit string) (string, error) {
 	return filepath.Join(root, "workspaces", commit), nil
 }
 
-// planWorkspace plans `west init -l` for a project that has west.yml.
 func planWorkspace(root, appDir string) (workspacePlan, error) {
 	abs, err := filepath.Abs(appDir)
 	if err != nil {

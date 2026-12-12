@@ -15,17 +15,14 @@ import (
 // Filename is the lockfile name at an application root.
 const Filename = "windlock.lock.yml"
 
-// Schema is the lockfile format version this windlock writes, and
-// MinSchema the oldest it reads. schema/lockfile-v<N>.json defines each
-// version, and the types in schema_gen.go are generated from the current
-// one; see SCHEMA.md for the rules.
+// Schema is the written lockfile format version; MinSchema is the oldest read.
+// See SCHEMA.md.
 const (
 	Schema    = 1
 	MinSchema = 1
 )
 
-// SchemaURL is the $id of the current lockfile schema. Written files name
-// it, so editors can validate them.
+// SchemaURL is the $id of the current lockfile schema.
 const SchemaURL = "https://raw.githubusercontent.com/matteomeneghetti/windlock/main/schema/lockfile-v1.json"
 
 // CheckSchema fails for a lockfile this windlock cannot read.
@@ -98,8 +95,6 @@ func Write(w io.Writer, lock Lockfile) error {
 	return encode(w, lock)
 }
 
-// schemaComment is the first line of every written file. It names the
-// file's JSON Schema for editors; readers ignore it.
 func schemaComment(url string) string {
 	return "# yaml-language-server: $schema=" + url + "\n"
 }
@@ -146,9 +141,7 @@ func encode(w io.Writer, v any) error {
 	return enc.Close()
 }
 
-// The generated types list fields alphabetically. orderFields writes them
-// in reading order instead: the version first, then each file's fields as
-// the schema lists them. Map keys (tools, triples, targets) stay sorted.
+// orderFields puts generated struct fields in reading order while keeping map keys sorted.
 func orderFields(root *yaml.Node) {
 	order(root, "schema", "west", "container", "sources", "zephyr", "target", "targets", "platforms")
 	if entries := mappingValue(root, "zephyr"); entries != nil {
@@ -172,8 +165,6 @@ func orderFields(root *yaml.Node) {
 	}
 }
 
-// order moves keys, in that order, to the front of mapping node m. Other
-// keys keep their order after them.
 func order(m *yaml.Node, keys ...string) {
 	if m == nil || m.Kind != yaml.MappingNode {
 		return
@@ -203,7 +194,6 @@ func contains(keys []string, key string) bool {
 	return false
 }
 
-// mappingValues returns the values of mapping node m.
 func mappingValues(m *yaml.Node) []*yaml.Node {
 	if m == nil || m.Kind != yaml.MappingNode {
 		return nil
@@ -215,7 +205,6 @@ func mappingValues(m *yaml.Node) []*yaml.Node {
 	return out
 }
 
-// mappingValue returns the value of key in mapping node m, or nil.
 func mappingValue(m *yaml.Node, key string) *yaml.Node {
 	if m == nil || m.Kind != yaml.MappingNode {
 		return nil
@@ -269,8 +258,7 @@ func joinKeys[V any](m map[string]V) string {
 	return out
 }
 
-// readChecked decodes a lockfile by its schema number, so a file of another
-// schema gets a message naming it instead of an unknown-field error.
+// readChecked checks schema before strict decoding so version mismatches get a clear error.
 func readChecked(r io.Reader) (Lockfile, error) {
 	raw, err := io.ReadAll(r)
 	if err != nil {

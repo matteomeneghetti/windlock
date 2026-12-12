@@ -96,8 +96,6 @@ func Init(appDir, revision string, log io.Writer) error {
 	return nil
 }
 
-// lockEntries reads the sha256.sum of every SDK the entries use and
-// assembles the lockfile with pins.
 func lockEntries(entries []lockfile.Zephyr, west, triple string, pins pinSection, log io.Writer) (lockfile.Lockfile, error) {
 	sums, err := fetchSums(lockfile.Lockfile{Zephyr: entries}.SDKs(), log)
 	if err != nil {
@@ -106,8 +104,6 @@ func lockEntries(entries []lockfile.Zephyr, west, triple string, pins pinSection
 	return assembleLock(entries, west, sums, pins, triple)
 }
 
-// loadConfig reads or creates windlock.yml (with revision, if given) and returns
-// it with the existing lockfile, or an empty one.
 func loadConfig(appDir, revision string, log io.Writer) (lockfile.Config, lockfile.Lockfile, error) {
 	cfgPath := filepath.Join(appDir, lockfile.ConfigFilename)
 	lock, err := lockfile.ReadFile(filepath.Join(appDir, lockfile.Filename))
@@ -149,7 +145,6 @@ func loadConfig(appDir, revision string, log io.Writer) (lockfile.Config, lockfi
 	return cfg, lock, nil
 }
 
-// configSpecs resolves what windlock.yml, or west.yml, asks for.
 func configSpecs(appDir string, cfg lockfile.Config, log io.Writer) ([]entrySpec, error) {
 	if westYAMLExists(appDir) {
 		manifest := filepath.Join(appDir, "west.yml")

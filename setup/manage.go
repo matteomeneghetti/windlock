@@ -12,8 +12,6 @@ import (
 	"github.com/matteomeneghetti/windlock/tools"
 )
 
-// managed is a project whose windlock.yml and windlock.lock.yml agree, ready to
-// be changed by one target or zephyr command.
 type managed struct {
 	appDir, cfgPath, lockPath string
 	cfg                       lockfile.Config
@@ -22,8 +20,7 @@ type managed struct {
 	h                         hostEnv
 }
 
-// loadManaged reads both files and fails when either is missing or they no
-// longer agree, so a command never builds on a stale pair.
+// loadManaged reads windlock.yml and windlock.lock.yml and fails if they disagree.
 func loadManaged(appDir string, log io.Writer) (managed, error) {
 	appDir, err := filepath.Abs(appDir)
 	if err != nil {
@@ -66,7 +63,6 @@ func loadManaged(appDir string, log io.Writer) (managed, error) {
 	return m, nil
 }
 
-// save writes cfg, then lock. Both are computed before either is written.
 func (m managed) save(cfg lockfile.Config, lock lockfile.Lockfile) error {
 	if err := lockfile.WriteConfigFile(m.cfgPath, cfg); err != nil {
 		return err
@@ -78,8 +74,7 @@ func (m managed) save(cfg lockfile.Config, lock lockfile.Lockfile) error {
 	return nil
 }
 
-// relock recomputes each entry's toolchains for cfg's boards, installs any
-// missing, and reassembles the lockfile, without cloning or west update.
+// relock updates locked toolchains for cfg's boards without cloning or running west update.
 func (m managed) relock(cfg lockfile.Config, lock lockfile.Lockfile) (lockfile.Lockfile, error) {
 	entries := append([]lockfile.Zephyr(nil), lock.Zephyr...)
 	for i, entry := range entries {
@@ -297,8 +292,6 @@ func ZephyrList(appDir string, out, log io.Writer) error {
 	return nil
 }
 
-// loadZephyr loads the project and finds the entry named by revision, as
-// either its name (4.3.1) or its revision (v4.3.1).
 func loadZephyr(appDir, revision string, log io.Writer) (managed, int, error) {
 	m, err := loadManaged(appDir, log)
 	if err != nil {
@@ -319,8 +312,6 @@ func loadZephyr(appDir, revision string, log io.Writer) (managed, int, error) {
 	return managed{}, 0, fmt.Errorf("%s has no zephyr %s", lockfile.Filename, revision)
 }
 
-// requireProjectDir fails unless rel is a relative path to a directory
-// inside appDir.
 func requireProjectDir(appDir, rel string) error {
 	if rel == "" || filepath.IsAbs(rel) {
 		return fmt.Errorf("%q is not a path relative to the project", rel)

@@ -58,7 +58,6 @@ func runCapture(log io.Writer, dir string, env []string, name string, args ...st
 	if env != nil {
 		cmd.Env = env
 	}
-	// Through an Output, a child's lines go to the log file, not the terminal.
 	out := log
 	o, logged := log.(*Output)
 	if logged {

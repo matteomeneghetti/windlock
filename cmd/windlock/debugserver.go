@@ -42,7 +42,6 @@ func startDebugServer(cmd *exec.Cmd, marker string, verbose bool, log io.Writer)
 	return s, nil
 }
 
-// waitReady waits for the server's ready line, failing early if it exits.
 func (s *debugServer) waitReady(limit time.Duration) error {
 	select {
 	case <-s.output.ready:
@@ -54,8 +53,7 @@ func (s *debugServer) waitReady(limit time.Duration) error {
 	}
 }
 
-// stop ends the whole process group, gently first so the server can release
-// the probe.
+// stop terminates the process group (SIGTERM, then SIGKILL after 3s).
 func (s *debugServer) stop() {
 	s.once.Do(func() {
 		signalGroup(s.cmd, false)

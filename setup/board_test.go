@@ -128,7 +128,7 @@ func TestInstallSDKEmptyToolchains(t *testing.T) {
 	if err := os.WriteFile(west, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", t.TempDir()) // cleanCMake snapshots ~/.cmake/packages
+	t.Setenv("HOME", t.TempDir())
 	h := hostEnv{root: dir, triple: "linux-x86_64", hostBin: dir, log: io.Discard}
 	err := installSDK(h, workspace{dir: dir, west: west}, "1.0.1", nil)
 	if err != nil {

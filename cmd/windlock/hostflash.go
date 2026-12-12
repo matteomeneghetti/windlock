@@ -25,15 +25,13 @@ import (
 // on USB; debug and attach also run gdb in the container.
 var hostWest = map[string]bool{"flash": true, "debugserver": true, "rtt": true, "debug": true, "attach": true}
 
-// hostFlash is what a host west command needs: the workspace, the pinned
-// tools, and the project.
 type hostFlash struct {
 	root, project, defaultBuild string
 	ws                          flash.Workspace
 	tools                       flash.Tools
 }
 
-// The steps that reach outside the process; tests stand in for them.
+// Overridden in tests.
 var (
 	installFlash = tools.Install
 	copyZephyr   = func(project string, entry lockfile.Zephyr, dst string) error {
@@ -59,8 +57,7 @@ var (
 	syncVenv = setup.SyncVenv
 )
 
-// prepareHostFlash installs the flash tools and the workspace for the
-// project's default Zephyr, holding the root lock while it writes.
+// prepareHostFlash installs flash tools and prepares the host workspace under root lock.
 func prepareHostFlash(project string, s streams) (hostFlash, error) {
 	root, err := tools.Root()
 	if err != nil {
@@ -121,7 +118,6 @@ func prepareHostFlash(project string, s streams) (hostFlash, error) {
 	return h, nil
 }
 
-// runHostWest runs west flash, debugserver or rtt on the host.
 func runHostWest(project string, args []string, s streams) error {
 	global, rest := splitWestGlobal(args)
 	h, err := prepareHostFlash(project, s)
@@ -140,8 +136,7 @@ func runHostWest(project string, args []string, s streams) error {
 	return exitError(cmd.Run())
 }
 
-// runHostDebug runs the runner's debug server on the host and the build's
-// gdb in the container, connected over TCP; attach skips loading the image.
+// runHostDebug starts the debug server on the host and connects container gdb over TCP.
 func runHostDebug(project string, args []string, s streams) error {
 	engine, err := container.FindEngine()
 	if err != nil {
@@ -166,7 +161,7 @@ func runHostDebug(project string, args []string, s streams) error {
 	if port == "" {
 		port = debug.Port
 	}
-	// The runner's debugserver resets the target unless told otherwise.
+	// OpenOCD's debugserver resets the target unless told otherwise.
 	if sub == "attach" && runner == "openocd" {
 		westArgs = append(westArgs[:1:1], append([]string{"--cmd-reset-halt", "halt"}, westArgs[1:]...)...)
 	}
@@ -194,8 +189,6 @@ func runHostDebug(project string, args []string, s streams) error {
 	return runInContainer(project, inner, containerOpts{hostNetwork: hostNet}, s)
 }
 
-// splitWestGlobal splits west's own options from the subcommand and its
-// arguments.
 func splitWestGlobal(args []string) (global, rest []string) {
 	for i, a := range args {
 		if !strings.HasPrefix(a, "-") {
@@ -213,8 +206,7 @@ func exitError(err error) error {
 	return err
 }
 
-// cmdGDBRemote runs in the container: the build's gdb, connected to the
-// debug server the host started.
+// cmdGDBRemote connects container gdb to the host debug server.
 func cmdGDBRemote(args []string, s streams) error {
 	if !container.Inside() {
 		return fmt.Errorf("gdb-remote runs inside the container; use windlock west debug")
@@ -236,9 +228,8 @@ func cmdGDBRemote(args []string, s streams) error {
 	return exitError(cmd.Run())
 }
 
-// cmdProbe makes flash, debug and attach: [target] [--no-build] [-r runner]
-// [-- west options]. It builds the target in the container first (attach
-// does not), then runs west on this machine against build/<target>.
+// cmdProbe handles flash, debug, and attach: build in container (except attach),
+// then run west on the host.
 func cmdProbe(sub string) func([]string, streams) error {
 	return func(args []string, s streams) error {
 		if container.Inside() {

@@ -7,13 +7,10 @@ import (
 	"path/filepath"
 )
 
-// containerMarker records, in a build directory, that this windlock's
-// container configured it.
 const containerMarker = ".windlock-container"
 
-// removeStaleBuild deletes buildDir when it holds a CMake cache the container
-// did not write. Its paths may not exist here, and west's own pristine runs a
-// script from the cached Zephyr path, so -p always cannot clear it.
+// removeStaleBuild removes buildDir if its CMake cache wasn't created by the
+// container (west -p always fails when cached Zephyr paths don't exist here).
 func removeStaleBuild(buildDir string, log io.Writer) error {
 	if _, err := os.Stat(filepath.Join(buildDir, "CMakeCache.txt")); err != nil {
 		return nil
@@ -25,8 +22,7 @@ func removeStaleBuild(buildDir string, log io.Writer) error {
 	return os.RemoveAll(buildDir)
 }
 
-// recordContainer marks buildDir as configured by the container. It runs
-// after the build, since a pristine build deletes the directory first.
+// recordContainer writes containerMarker after a build (pristine builds wipe the dir first).
 func recordContainer(buildDir string) error {
 	if _, err := os.Stat(buildDir); err != nil {
 		return nil

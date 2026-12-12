@@ -2,11 +2,8 @@ package tools
 
 import "fmt"
 
-// The pins below are the defaults windlock init writes to a new lockfile.
-// Everything else installs what the lockfile lists; see PINS.md for where
-// each checksum comes from and how to update them.
+// Default tool pins written by windlock init; see PINS.md for checksum sources.
 
-// dtc and gperf are the same source tarballs on every platform.
 var dtcArchive = Tool{
 	Name:    "dtc",
 	Version: "1.8.1",
@@ -21,7 +18,6 @@ var gperfArchive = Tool{
 	SHA256:  "fd87e0aba7e43ae054837afd6cd4db03a3f2693deb3619085e6ed9d8d9604ad8",
 }
 
-// linuxX8664Build is what the container installs to build on x86_64.
 var linuxX8664Build = []Tool{
 	{
 		Name:    "cmake",
@@ -51,7 +47,6 @@ var linuxX8664Build = []Tool{
 	gperfArchive,
 }
 
-// linuxAarch64Build is what the container installs to build on arm64.
 var linuxAarch64Build = []Tool{
 	{
 		Name:    "cmake",
@@ -81,8 +76,6 @@ var linuxAarch64Build = []Tool{
 	gperfArchive,
 }
 
-// A host with the probe needs Python and uv for its west, and the flash
-// tools. The Mac only ever does this; builds run in the container.
 var macosAarch64Flash = []Tool{
 	{
 		Name:    "python",
@@ -117,8 +110,7 @@ var macosX8664Flash = []Tool{
 	dfuUtilArchive,
 }
 
-// defaultSources are the source tarballs recipes build with: m4, flex and
-// bison for dtc, and libusb, linked static into dfu-util.
+// Source tarballs used by recipes (m4/flex/bison for dtc; libusb for dfu-util).
 var defaultSources = []Tool{
 	{
 		Name:    "m4",
@@ -146,9 +138,8 @@ var defaultSources = []Tool{
 	},
 }
 
-// ContainerImage is Zephyr's ci-base v0.29.4, pinned by its multi-arch index
-// digest (linux/amd64 and linux/arm64). It supplies git, make and cc; every
-// pinned tool is installed inside it from the lockfile.
+// ContainerImage is Zephyr's ci-base v0.29.4 multi-arch digest (amd64/arm64).
+// Supplies base OS tools (git, make, cc, clangd); pinned build tools install inside it.
 const ContainerImage = "ghcr.io/zephyrproject-rtos/ci-base@sha256:0a4e08683a5582748696dd28d1633566be04218174811eb532e170a13e14959b"
 
 // BinNames are the executables an installed tool set's bin directory can hold.
@@ -184,8 +175,6 @@ func DefaultFlashTools(triple string) ([]Tool, error) {
 // DefaultSources are the source tarballs init locks for the recipes.
 func DefaultSources() []Tool { return clone(defaultSources) }
 
-// linuxFlash is a Linux host's probe side: the Python and uv the container
-// builds with, and the flash tools.
 func linuxFlash(build []Tool, openocdPlatform, openocdSHA256 string) []Tool {
 	var out []Tool
 	for _, t := range build {

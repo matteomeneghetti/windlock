@@ -35,8 +35,7 @@ type streams struct {
 	routing bool
 }
 
-// withLog runs fn with a setup log: progress on stderr, child output in
-// <root>/logs (streamed too with -v).
+// withLog runs fn with a setup log under <root>/logs (and stderr with -v).
 func withLog(s streams, command string, fn func(log io.Writer) error) error {
 	root, err := tools.Root()
 	if err != nil {
@@ -136,8 +135,6 @@ func noArgs(fn func(streams) error) func([]string, streams) error {
 // run it in the container instead.
 var errRouted = errors.New("routed to the container")
 
-// inProject runs fn in the working directory, the application root. When
-// routing, it returns errRouted instead.
 func (s streams) inProject(fn func(wd string) error) error {
 	if s.routing {
 		return errRouted

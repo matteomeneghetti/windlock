@@ -7,8 +7,6 @@ import (
 	"strings"
 )
 
-// installSDK installs SDK version with toolchains through the workspace's
-// west sdk install, adding only what the install directory lacks.
 func installSDK(h hostEnv, w workspace, version string, toolchains []string) error {
 	log, root := h.log, h.root
 	installBase, sdkDir := h.sdkDirs(version)

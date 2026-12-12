@@ -17,19 +17,14 @@ import (
 )
 
 const (
-	// EngineEnv names the container CLI to use instead of the first found.
-	EngineEnv = "WINDLOCK_ENGINE"
-	// insideEnv is set in the container, where windlock runs natively.
-	insideEnv = "WINDLOCK_IN_CONTAINER"
-	// entriesEnv is how many entries the host sees in the project directory.
+	// EngineEnv overrides container CLI auto-detection.
+	EngineEnv  = "WINDLOCK_ENGINE"
+	insideEnv  = "WINDLOCK_IN_CONTAINER"
 	entriesEnv = "WINDLOCK_PROJECT_ENTRIES"
-	// RootPath is where the volume holding the container's toolchain root
-	// is mounted.
-	RootPath = "/windlock/root"
-	// binaryPath is where the Linux windlock is mounted in the container.
+	// RootPath is the mount point for the container toolchain volume.
+	RootPath   = "/windlock/root"
 	binaryPath = "/usr/local/bin/windlock"
-	// minCPUs and minMemory are the VM size below which windlock warns. The
-	// memory is under 8 GiB because a VM set to 8 GB reports a little less.
+	// 7 GiB threshold because an 8 GB VM reports slightly less than 8 GiB.
 	minCPUs   = 4
 	minMemory = 7 << 30
 )
@@ -67,8 +62,7 @@ type Info struct {
 	Memory int64 // bytes
 }
 
-// engineInfo runs the engine's info command, which fails when the engine's
-// daemon or VM is down. The timeout covers a VM that hangs instead of failing.
+// engineInfo queries engine info with a timeout in case the VM is hung.
 func engineInfo(e Engine) (string, error) {
 	format := "{{.NCPU}} {{.MemTotal}}"
 	if e.Podman {
@@ -105,8 +99,7 @@ func CheckRunning(e Engine) error {
 	return nil
 }
 
-// SizeWarning says how to enlarge a VM too small for a toolchain install and
-// firmware builds; it is empty for one that is large enough.
+// SizeWarning returns a warning if the engine VM is below recommended sizing.
 func (i Info) SizeWarning() string {
 	if i.CPUs >= minCPUs && i.Memory >= minMemory {
 		return ""
@@ -149,8 +142,7 @@ func Inspect(e Engine, image, platform, volume, project, script string) (string,
 // NotSharedFix says how to share dir with the engine's VM.
 func NotSharedFix(dir string) string { return notShared(dir).Error() }
 
-// Triple is the Linux host triple the container runs as. It matches the
-// host's CPU, because an emulated container is several times slower.
+// Triple returns the Linux host triple matching the host CPU (avoiding emulation).
 func Triple(goarch string) (string, error) {
 	switch goarch {
 	case "arm64":
@@ -161,10 +153,9 @@ func Triple(goarch string) (string, error) {
 	return "", fmt.Errorf("no container platform for GOARCH=%s", goarch)
 }
 
-// VolumeName is the engine volume holding the container's toolchain root
-// for root and triple. A volume, not a shared folder: file sharing from macOS
-// (virtiofs) cannot open a file it just created with mode 000, which GNU tar
-// relies on, so the SDK's installer fails there.
+// VolumeName returns the toolchain volume name for root and triple.
+// Uses a named volume rather than a bind mount because macOS virtiofs fails
+// when GNU tar creates mode-000 files during SDK extraction.
 func VolumeName(root, triple string) string {
 	sum := sha256.Sum256([]byte(filepath.Clean(root)))
 	return "windlock-" + triple + "-" + hex.EncodeToString(sum[:4])
@@ -218,13 +209,9 @@ type Spec struct {
 	HostNetwork bool
 }
 
-// HostAddress returns the host address a container uses to reach a service
-// listening on the host's loopback (such as a debug server), and whether the
-// container needs --network=host to reach it. On Linux, containers share the
-// host kernel, so --network=host reaches loopback-only servers (OpenOCD,
-// J-Link, pyOCD) without exposing them on the bridge. On macOS and Windows,
-// the engine's VM proxies host.containers.internal (Podman) or
-// host.docker.internal (Docker, Colima, OrbStack, nerdctl) to host loopback.
+// HostAddress returns the address a container uses to reach a host loopback
+// service, and whether --network=host is needed. Linux shares host loopback;
+// macOS/Windows VMs proxy via host.docker.internal or host.containers.internal.
 func HostAddress(e Engine, goos string) (addr string, hostNetwork bool) {
 	if goos == "linux" {
 		return "127.0.0.1", true
@@ -292,9 +279,7 @@ func CountEntries(dir string) int {
 	return len(entries)
 }
 
-// CheckMounts runs in the container. An engine whose VM does not share a
-// host folder mounts an empty one instead, so windlock would build nothing
-// and write where the host cannot see; it fails instead, naming the folder.
+// CheckMounts fails if a non-empty host project appears empty inside the container.
 func CheckMounts(project string) error {
 	host, err := strconv.Atoi(os.Getenv(entriesEnv))
 	if err != nil || host == 0 {
@@ -312,8 +297,7 @@ func notShared(dir string) error {
 		"or move the project under a shared folder such as your home directory", dir)
 }
 
-// CopyOut copies names under dir in the volume into dst on the host. tar
-// streams them through stdout, so no file sharing is involved.
+// CopyOut extracts names under dir from the volume into dst via tar over stdout.
 func CopyOut(e Engine, image, platform, volume, dir, dst string, names ...string) error {
 	args := []string{"run", "--rm"}
 	if platform != "" {

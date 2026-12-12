@@ -15,8 +15,6 @@ import (
 	"github.com/matteomeneghetti/windlock/tools"
 )
 
-// hostEnv is what every west child needs: the toolchain root, this host's
-// triple, the build tools' bin, and where progress goes.
 type hostEnv struct {
 	root, triple, hostBin string
 	log                   io.Writer
@@ -29,10 +27,8 @@ func (h hostEnv) sdkDirs(version string) (installBase, sdkDir string) {
 	return installBase, filepath.Join(installBase, "zephyr-sdk-"+version)
 }
 
-// env is the child environment for running the workspace's west.
 func (h hostEnv) env(w workspace) []string { return childEnv(h.hostBin, w.venv, h.root, "") }
 
-// workspace is a west topdir and the venv windlock keeps inside it.
 type workspace struct{ dir, venv, west string }
 
 func newWorkspace(dir string) workspace {
@@ -40,21 +36,16 @@ func newWorkspace(dir string) workspace {
 	return workspace{dir: dir, venv: venv, west: filepath.Join(venv, "bin", "west")}
 }
 
-// entrySpec names one Zephyr tree to prepare. An upstream tree always has a
-// commit; a west.yml tree has one only when a lockfile names it.
 type entrySpec struct {
 	name, url, revision, commit string
 	manifest                    bool
-	checkTree                   func(zephyrDir string) error // runs before anything is installed
-	// pythonInputs and pythonPins are the entry's locked Python packages;
-	// resolvePython lets init and add resolve new ones when the inputs changed.
-	pythonInputs  string
-	pythonPins    []string
-	resolvePython bool
+	checkTree                   func(zephyrDir string) error // runs after workspace init, before Python/SDK setup
+	pythonInputs                string
+	pythonPins                  []string
+	resolvePython               bool
 }
 
-// prepareEntry brings one workspace to what its lockfile entry records and
-// returns that entry and its west version; init, add and sync all use it.
+// prepareEntry brings one workspace in line with spec and returns its locked entry and west version.
 func prepareEntry(h hostEnv, appDir string, spec entrySpec, westSpec string, boards []string) (lockfile.Zephyr, string, error) {
 	bootWest, err := bootstrapWest(h, westSpec)
 	if err != nil {
@@ -119,7 +110,6 @@ func prepareEntry(h hostEnv, appDir string, spec entrySpec, westSpec string, boa
 	}, westVersion, nil
 }
 
-// bootstrapWest returns the west that creates workspaces, from a venv in the cache.
 func bootstrapWest(h hostEnv, westSpec string) (string, error) {
 	bootstrap := filepath.Join(h.root, "cache", "bootstrap-venv")
 	if err := os.MkdirAll(filepath.Join(h.root, "cache", "pip"), 0o755); err != nil {
@@ -140,7 +130,6 @@ func bootstrapWest(h hostEnv, westSpec string) (string, error) {
 	return west, nil
 }
 
-// ensureWorkspace creates or reuses the workspace for spec.
 func ensureWorkspace(h hostEnv, appDir string, spec entrySpec, bootWest string) (workspace, error) {
 	if spec.manifest {
 		plan, err := planWorkspace(h.root, appDir)
@@ -153,8 +142,6 @@ func ensureWorkspace(h hostEnv, appDir string, spec entrySpec, bootWest string) 
 	return newWorkspace(dir), ensureWestWorkspace(h, dir, spec, bootWest)
 }
 
-// setupPython installs westSpec in the workspace venv, runs west update, and
-// makes the venv hold exactly the entry's pinned Python packages.
 func setupPython(h hostEnv, w workspace, appDir string, spec entrySpec, westSpec string) (westVersion, inputs string, pins []string, err error) {
 	if err := ensureVenv(h.python(), w.venv, h.root, h.log); err != nil {
 		return "", "", nil, err
@@ -223,8 +210,7 @@ func parseFreeze(text string) ([]lockfile.Project, error) {
 	return out, nil
 }
 
-// fetchSums reads the sha256.sum of each SDK release. It downloads no bundle.
-// It is a variable so tests can run without the network.
+// Overridden in tests to avoid network fetches.
 var fetchSums = fetchReleaseSums
 
 func fetchReleaseSums(versions []string, log io.Writer) (map[string]string, error) {
