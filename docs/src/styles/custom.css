@@ -1,0 +1,12 @@
+/* Subtle teal/slate accent palette matching an embedded CLI tool. */
+:root {
+	--sl-color-accent-low: #0b2d30;
+	--sl-color-accent: #0f766e;
+	--sl-color-accent-high: #99f6e4;
+}
+
+:root[data-theme='light'] {
+	--sl-color-accent-low: #ccfbf1;
+	--sl-color-accent: #0f766e;
+	--sl-color-accent-high: #115e59;
+}

@@ -3,5 +3,10 @@
 /dist/
 /internal/linuxbin/bin/windlock-linux-*
 
+# Docs site
+/docs/node_modules/
+/docs/dist/
+/docs/.astro/
+
 # macOS
 .DS_Store

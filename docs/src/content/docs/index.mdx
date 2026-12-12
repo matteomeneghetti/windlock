@@ -1,0 +1,32 @@
+---
+title: windlock
+description: Reproducible Zephyr RTOS builds from one lockfile.
+template: splash
+hero:
+  tagline: Reproducible Zephyr RTOS builds from one lockfile. Containerized builds, native host flashing, zero global installs.
+  actions:
+    - text: Get Started
+      link: /windlock/getting-started/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/matteomeneghetti/windlock
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="Pinned end to end" icon="approve-check">
+    <code>windlock.lock.yml</code> locks the container image digest, CMake, Ninja, Python, uv, dtc, gperf, Zephyr SDK, Zephyr and module commits, Python packages, and host flash tools.
+  </Card>
+  <Card title="Build in container, flash on host" icon="laptop">
+    Firmware builds run inside a pinned Linux container while <code>flash</code>, <code>debug</code>, and <code>attach</code> run natively on your machine where USB probes live.
+  </Card>
+  <Card title="Verified sync" icon="rocket">
+    New teammates and CI runners run <code>windlock sync</code>. Sync fails with a field-by-field diff if the host cannot reproduce the lockfile.
+  </Card>
+  <Card title="Editor clangd built in" icon="setting">
+    Run <code>windlock dev setup vscode</code> or <code>zed</code> to proxy the container's <code>clangd</code> directly to your editor with full SDK and Zephyr headers.
+  </Card>
+</CardGrid>
