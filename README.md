@@ -1,46 +1,35 @@
 # windlock
 
-Reproducible Zephyr RTOS builds from one lockfile.
+Reproducible [Zephyr](https://zephyrproject.org) RTOS builds from one lockfile.
 
-windlock sets up everything a [Zephyr](https://zephyrproject.org) project needs with one command. It builds your firmware in a pinned container and flashes it from your own machine. `windlock.lock.yml` records the exact container image, tools, SDK, Zephyr and module commits, and Python packages, so anyone who clones the project gets the same setup.
+`windlock` builds firmware inside a pinned Linux container and flashes/debugs from your host machine (since containers on macOS can't reach USB probes). `windlock.lock.yml` pins the container image, build and flash tools, Zephyr SDK, Zephyr and module commits, and Python packages.
 
-## Why
+Nothing is installed globally: `windlock` only writes to your project, `~/.local/share/windlock` (override with `WINDLOCK_ROOT`), and your container engine's storage. `windlock sync` fails if the host doesn't reproduce the lockfile.
 
-Setting up Zephyr by hand means system packages, a virtual environment, the SDK and environment variables, and every one of those can drift. Two machines with the same source can end up with different toolchains.
+## Requirements
 
-West pins Zephyr and its modules, but not the tools around them. windlock pins all of it:
-
-- **One command to get started.** A new teammate or CI runner runs `windlock sync` and has the whole setup.
-- **Syncing.** `sync` fails if what it installed doesn't reproduce the lockfile.
-- **A clean machine.** Nothing is installed globally. windlock writes only to your project, its own folder (`~/.local/share/windlock`) and the container engine's storage.
-- **Flashing from your machine.** Containers can't reach USB probes on macOS, so builds run in the container while flashing and debugging run on your machine, with pinned OpenOCD and dfu-util.
+- Docker, Podman, or nerdctl (e.g. on macOS: `brew install colima docker && colima start --cpu 4 --memory 8`)
+- ~20 GB free disk space for the first install
+- A C compiler and `make` on the host (used to build `dfu-util` on first flash)
+- [Go](https://go.dev) 1.22+ (only if building from source)
 
 ## Install
 
-You'll need:
-
-- Docker, Podman or nerdctl. On a Mac, for example: `brew install colima docker`, then `colima start --cpu 4 --memory 8`
-- About 20 GB of free disk space
-- A C compiler and `make`, used to build dfu-util the first time you flash
-- [Go](https://go.dev), to build windlock
-
-There are no packages yet. Once a release is published on GitHub Releases, install a prebuilt binary on macOS or Linux with:
+Once a release is published on GitHub Releases, install a prebuilt binary on macOS or Linux:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/matteomeneghetti/windlock/main/scripts/install.sh | sh
 ```
 
-Or build from source from a checkout of this repository:
+Or build from source:
 
 ```sh
 make install
 ```
 
-This builds `bin/windlock` and copies it to `~/.local/bin`, which must be on your `PATH`. Set `PREFIX` to install somewhere else, or run plain `make` to only build. Then run `windlock doctor` to check your setup.
+This builds `bin/windlock` and installs it to `~/.local/bin` (set `PREFIX` to change it, or run `make` to build only). Note: plain `go install` won't work outside Linux because `scripts/build.sh` embeds the Linux binary run inside the container.
 
-`make check` runs the formatting check, `go vet` and the tests. `make release` packages release `.tar.gz` archives, `SHA256SUMS` and a Homebrew formula (`dist/windlock.rb`) into `dist/`, and `make publish VERSION=v0.1.0` runs `make check`, tags the commit, and uploads the release to GitHub via `gh`. Without make, `scripts/build.sh` builds `bin/windlock` on its own.
-
-windlock is at an early stage. It has been tested on Apple Silicon Macs, building for and flashing an STM32H7 board with OpenOCD and a J-Link. Debugging and USB DFU haven't been run on a real board yet. It supports Arm, RISC-V, x86 and arm64 boards, but not yet Xtensa (most ESP32 chips), `native_sim`, private repositories, or manifests that import Zephyr through another project, such as the nRF Connect SDK.
+Run `windlock doctor` to verify your setup.
 
 ## Usage
 
@@ -52,23 +41,24 @@ cd blinky
 windlock build
 ```
 
-The first run takes several minutes, because it downloads the image and installs the toolchain and Zephyr. After that, builds take seconds. Your project must be in a folder your container engine can see, which by default means under your home folder.
+The first run takes several minutes to pull the container image and install Zephyr and the SDK; subsequent builds take seconds. Keep the project in a folder shared with your container VM (typically under your home directory).
 
 Flash and debug:
 
 ```sh
 windlock flash -r openocd
 windlock debug -r openocd
+windlock attach -r openocd
 ```
 
-Join a project that already has a lockfile:
+Join an existing project:
 
 ```sh
 windlock sync
 windlock build
 ```
 
-Add windlock to an existing Zephyr project:
+Add `windlock` to an existing Zephyr project:
 
 ```sh
 windlock init
@@ -76,18 +66,31 @@ windlock target add app --board <board> --source <dir>
 windlock build
 ```
 
-Commit `windlock.yml` and `windlock.lock.yml`. windlock manages both, so don't edit them by hand. Every tool windlock installs, for building and for flashing, comes from the lockfile, so teammates on different windlock versions still get the same tools. Rerun `windlock init` to move a project to the tool versions your windlock ships with. Run `windlock --help` to see the commands.
+Commit both `windlock.yml` and `windlock.lock.yml`, and avoid editing them by hand. Every tool comes from the lockfile; rerun `windlock init` to update a project to the tool versions your `windlock` ships with. Run `windlock --help` for the full command list.
 
 ## Editor support
 
-Your editor can't read the toolchain and Zephyr headers, because they're inside the container. windlock runs the image's clangd there for it:
+Because Zephyr and SDK headers live inside the container, `windlock` proxies the container's `clangd` to your editor:
 
 ```sh
 windlock build
 windlock dev setup vscode   # or: windlock dev setup zed
 ```
 
-This writes `.vscode/settings.json` (for the [clangd extension](https://marketplace.visualstudio.com/items?itemName=llvm-vs-code-extensions.vscode-clangd)) or `.zed/settings.json`, so the editor starts `windlock dev clangd` itself. Add `--target <name>` to use a target other than the default. If the settings file has comments, windlock leaves it alone and prints what to add. Restart clangd in the editor after `windlock sync`.
+This configures `.vscode/settings.json` (for the [clangd extension](https://marketplace.visualstudio.com/items?itemName=llvm-vs-code-extensions.vscode-clangd)) or `.zed/settings.json` to launch `windlock dev clangd`. Pass `--target <name>` for a non-default target. If the settings file isn't plain JSON (e.g. contains comments), `windlock` leaves it untouched and prints the snippet to add. Restart clangd after `windlock sync`.
+
+## Status and limitations
+
+Early stage. Tested on Apple Silicon macOS building, flashing, and debugging an STM32H7 board with OpenOCD and a J-Link; USB DFU hasn't been verified on real hardware yet.
+
+Supports Arm, RISC-V, x86, and arm64 targets on macOS and Linux hosts. Not yet supported: Xtensa (most ESP32 chips), `native_sim`, Windows hosts, private repositories, and manifests that import Zephyr indirectly (such as nRF Connect SDK).
+
+## Development
+
+- `make check` — runs `gofmt`, `go vet`, and `go test ./...`
+- `make build` (or `scripts/build.sh`) — builds `bin/windlock`
+- `make release` — packages cross-platform `.tar.gz` archives, `SHA256SUMS`, and `dist/windlock.rb` into `dist/`
+- `make publish VERSION=v0.1.0` — runs `make check`, tags the commit, and pushes the tag so GitHub Actions builds and publishes the release
 
 ## License
 

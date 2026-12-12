@@ -1,32 +1,31 @@
 # Project file schemas
 
-windlock writes two files in a project, and each has its own format version in a `schema` field:
+`windlock` manages two YAML files per project, each versioned by its `schema` field:
 
 | File | Version | Definition |
 | --- | --- | --- |
 | `windlock.lock.yml` | 1 | [`schema/lockfile-v1.json`](../schema/lockfile-v1.json) |
 | `windlock.yml` | 1 | [`schema/config-v1.json`](../schema/config-v1.json) |
 
-The JSON Schema files are the definition of each version. The Go types in `schema_gen.go` are generated from the current versions with `go generate ./lockfile` (the generator is pinned in `generate.go`). Every written file starts with a `# yaml-language-server: $schema=…` line, so editors with YAML support validate it.
+Go structs in `schema_gen.go` are generated from the current schemas via `go generate ./lockfile` (generator pinned in `generate.go`). Written files include a `# yaml-language-server: $schema=...` header for editor validation.
 
-## Rules
+## Versioning rules
 
-1. `schema` versions the file **format**. Any change to fields or their meaning bumps it, including an optional addition, because windlock decodes strictly and an older windlock would reject the new field.
-2. windlock reads every schema from `MinSchema` to `Schema` (`MinConfigSchema` to `ConfigSchema` for `windlock.yml`). An older file decodes into its own frozen types in `internal/vN` and is migrated in memory by pure `migrateN→N+1` functions.
-3. A file newer than `Schema` gets `… is schema N; this windlock reads up to schema M; upgrade windlock`. One older than `MinSchema` gets `… rerun windlock init to rewrite it`.
-4. **Migration:** read-only commands (`sync`, `build`, `flash`, `doctor`, …) migrate in memory, never rewrite the file, and print a one-line hint. Writing commands (`init`, `target add`, …) write the current schema. `windlock migrate` rewrites the file as the current schema without re-resolving anything, so every pin stays as it is. It ships with the first schema 2.
-5. Before 1.0, a release may raise `MinSchema`, with a release-notes entry. From 1.0 on, only a major release may.
-6. `windlock.yml` follows the same rules with its own numbers. A `windlock.yml` without `schema` is schema 1.
-7. A released schema file never changes; a change means a new version file. `TestReleasedSchemasAreFrozen` holds the sha256 of every released file, and each release adds its new ones. Until the first tagged release, v1 is edited in place, and lockfiles written by unreleased builds are not supported: delete one and rerun `windlock init`.
+1. `schema` versions the file format. Any field addition, removal, or semantic change bumps it, since decoding is strict and older binaries reject unknown fields.
+2. `windlock` reads `[MinSchema, Schema]` for lockfiles and `[MinConfigSchema, ConfigSchema]` for `windlock.yml` (a `windlock.yml` with no `schema` field defaults to 1). Older schemas decode into frozen types in `lockfile/internal/vN` and migrate in memory via pure `migrateN→N+1` functions.
+3. Files newer than `Schema` fail asking the user to upgrade `windlock`. Files older than `MinSchema` fail asking the user to rerun `windlock init`.
+4. Read-only commands (`sync`, `build`, `flash`, `doctor`) migrate in memory without rewriting the file and print a one-line hint. Mutating commands (`init`, `target add`, ...) write the current schema. A `windlock migrate` command (to rewrite the schema without re-resolving pins) will be added with schema 2.
+5. Before 1.0, any release may raise `MinSchema` (with a release note); from 1.0 onward, only major releases may.
+6. Released schema files are immutable. `TestReleasedSchemasAreFrozen` checks their SHA-256 hashes. Until `v0.1.0` is tagged, v1 may still be edited in place.
 
-## Bumping a version
+## Bumping a schema version
 
-1. Copy `schema/lockfile-vN.json` to `lockfile-vN+1.json`, change `$id`, the `schema` const and the fields.
-2. Point `generate.go` at the new file and move the old one's types into `lockfile/internal/vN` (the same generator, with `-p vN`).
-3. Raise `Schema` and `SchemaURL`, add the `case N:` decode and `migrateN→N+1` in `readChecked`, and add a vN fixture with a test that it migrates. If `MinSchema` rises too, let `init` replace a file below it (it reads the old lockfile first, to keep its Python pins).
-4. If `encode`'s field order changes, update `orderFields`.
+1. Copy `schema/lockfile-vN.json` to `lockfile-vN+1.json` (or `config-vN.json`) and update `$id`, `schema.const`, and fields.
+2. Move vN's generated types into `lockfile/internal/vN` (using the same generator with `-p vN`) and point `generate.go` at vN+1.
+3. Bump `Schema` and `SchemaURL` (or `ConfigSchema`/`ConfigSchemaURL`), add the `case N:` decode and migration in `readChecked`, and add a migration test fixture. If `MinSchema` also rises, let `init` replace unreadable older files.
+4. Update `orderFields` in `lockfile.go` if field ordering changed.
 5. Add an entry below.
 
 ## Changelog
 
-- **lockfile 1, config 1** (unreleased): first versioned formats.
+- **lockfile 1, config 1** (unreleased): initial versioned formats.
